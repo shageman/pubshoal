@@ -42,6 +42,9 @@ It runs as three containers:
   href="https://webmentions.example.org/webmention">`.
 - **Showing responses is the site's job.** It reads them from the webmentions
   service (`GET /webmentions?format=jf2`), at build time or per request.
+  **Upgrade note** — this endpoint now returns one page. Follow the
+  [continuation links](webmentions/README.md#reading-all-pages) to read the
+  full archive. Upgrade the private app and any site integrations together.
 
 The site doesn't need to be in the same repo or on the same host.
 

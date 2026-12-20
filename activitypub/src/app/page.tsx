@@ -6,8 +6,8 @@ import { followingRows, starredEntries, timelineEntries } from "../following/sto
 import { siteFile } from "../config.ts";
 import { loadJson, parsePosts, parseUpcoming, type SitePost, type UpcomingPost } from "../site.ts";
 import { statsCache } from "../stats/index.ts";
-import { engagement, feedData, SwrCache, WebmentionsCache } from "../webmentions.ts";
-import { ActivityTab } from "./activity.tsx";
+import { feedData, SwrCache, WebmentionsCache, fetchPage, summarize } from "../webmentions.ts";
+import { ActivityItems, ActivityTab } from "./activity.tsx";
 import type { Config } from "../config.ts";
 import { parseFollowList } from "../following/list.ts";
 import { followRows } from "./followList.ts";
@@ -108,7 +108,28 @@ export function mountAppPages(app: Hono, data: AppData): void {
   const stats = statsCache(config);
   const postTitles = async (): Promise<Map<string, string>> =>
     new Map(((await postsCache.get())?.entries ?? []).flatMap((p) => (p.title ? [[p.slug, p.title] as [string, string]] : [])));
-  const mentions = config.webmentionsPublicUrl ? new WebmentionsCache(config.webmentionsPublicUrl) : null;
+  const wm = config.webmentionsPublicUrl;
+  const mentions = wm ? new WebmentionsCache(wm) : null;
+  let previous: Awaited<ReturnType<typeof summarize>> | undefined;
+  const summaries = new SwrCache(async () => {
+    const first = await mentions?.get();
+    if (!wm || !first) throw new Error("activity unavailable");
+    if (first.entries.revision && first.entries.revision === previous?.revision) return previous;
+    previous = await summarize(first.entries, config, cursor => fetchPage(wm, cursor));
+    return previous;
+  }, { name: "activity totals", ttlMs: 5000 });
+
+  app.get(`${base}/api/activity`, async c => {
+    const cursor = c.req.query("cursor");
+    if (!wm || !cursor || !/^[a-zA-Z0-9_-]{1,512}$/.test(cursor)) return c.json({ error: "invalid cursor" }, 400);
+    try {
+      const { entries, next } = await fetchPage(wm, cursor);
+      const items = <ActivityItems entries={entries} titles={await postTitles()} config={config} ctx={ctx} />;
+      return c.json({ html: await items.toString(), next });
+    } catch {
+      return c.json({ error: "activity unavailable" }, 503);
+    }
+  });
 
   app.get(`${base}/`, async (c) => {
     const timeline = timelineNow();
@@ -122,12 +143,16 @@ export function mountAppPages(app: Hono, data: AppData): void {
     const service = followingRows(data.db);
     // An unreadable or invalid file leaves the follows as they are (sync changes nothing either); say so instead of listing guesses.
     const rows = listed ? followRows(listed, service) : null;
-    const activity = mentions ? <ActivityTab snapshot={snapshot} titles={titles} config={config} ctx={ctx} /> : <NotConfigured title="Activity" />;
+    // Leave a cold archive scan running in the background if it would delay the app.
+    const summary = snapshot && (summaries.peek() ?? await Promise.race([
+      summaries.get(), new Promise<null>(resolve => setTimeout(() => resolve(null), 500)),
+    ]));
+    const activity = mentions ? <ActivityTab snapshot={snapshot && { ...snapshot, entries: snapshot.entries.entries }} next={snapshot?.entries.next} titles={titles} config={config} ctx={ctx} /> : <NotConfigured title="Activity" />;
     const views = recentViews(currentStats);
     const postsTab = (
       <PostsTab
         posts={posts?.entries ?? null} upcoming={upcoming?.entries ?? []} stats={currentStats}
-        engagement={snapshot ? engagement(snapshot.entries, config) : {}} titles={titles} config={config}
+        engagement={summary?.entries.totals ?? {}} titles={titles} config={config}
       />
     );
     return page(c, (
@@ -151,7 +176,10 @@ export function mountAppPages(app: Hono, data: AppData): void {
         <section id="followers" data-panel="followers" data-latest={timeline.latestFollowerSince ?? ""}>
           <FollowersTab timeline={timeline} timeZone={config.timeZone} />
         </section>
-        <section id="posts" data-panel="posts">{postsTab}</section>
+        <section id="posts" data-panel="posts">
+          {snapshot && !summary && <p class="meta">Interaction totals pending. Refresh to see them.</p>}
+          {postsTab}
+        </section>
       </Layout>
     ));
   });
@@ -160,7 +188,16 @@ export function mountAppPages(app: Hono, data: AppData): void {
     const snapshot = mentions ? await mentions.get() : null;
     c.header("cache-control", "no-store");
     if (!snapshot) return c.json({ error: "activity unavailable" }, 503);
-    return c.json(feedData(snapshot.entries, config, await postTitles(), snapshot.fetchedAt));
+    const summary = await summaries.get();
+    if (!summary) return c.json({ error: "summary unavailable" }, 503);
+    const { recent, comments, counts } = summary.entries;
+    const titles = await postTitles();
+    const feed = feedData(recent, config, titles, snapshot.fetchedAt);
+    if (comments.length) {
+      feed.comments = feedData([...recent, ...comments], config, titles, snapshot.fetchedAt).comments;
+      feed.latestComment = feed.comments[0]?.received ?? null;
+    }
+    return c.json({ ...feed, counts });
   });
   app.get(base, (c) => c.redirect(`${base}/`, 302));
 

@@ -160,3 +160,54 @@ async fn site_hosts_decide_which_targets_are_accepted() {
         assert_eq!(text(res).await, "target is not on this site");
     }
 }
+
+#[tokio::test]
+async fn cursor_preserves_ties_filters_and_shape() {
+    let (store, app) = setup();
+    for id in 1..=103 {
+        let target = if id % 2 == 0 { "https://site/even?a&b" } else { "https://site/odd" };
+        store.import(id, &format!("https://source/{id}"), target, "2026-01-01T00:00:00Z",
+            &format!(r#"{{"wm-id":{id}}}"#), None).unwrap();
+    }
+    let get = |path: &str| app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap());
+    let first = get("/webmentions").await.unwrap();
+    let link = first.headers()["link"].to_str().unwrap().to_owned();
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&text(first).await).unwrap();
+    assert_eq!(rows.len(), 100);
+    assert_eq!(rows[99]["id"], 4);
+    store.import(104, "https://source/new", "https://site/odd", "2026-01-02T00:00:00Z", "{}", None).unwrap();
+    let last = get(&format!("/webmentions{}", link[1..].split('>').next().unwrap())).await.unwrap();
+    assert!(last.headers().get("link").is_none());
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&text(last).await).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["id"], 3);
+
+    let page = get("/webmentions?target=https%3A%2F%2Fsite%2Feven%3Fa%26b&format=jf2&limit=1").await.unwrap();
+    let link = page.headers()["link"].to_str().unwrap();
+    let second = get(&format!("/webmentions{}", link[1..].split('>').next().unwrap())).await.unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text(second).await).unwrap();
+    assert_eq!(json, serde_json::json!({"children":[{"wm-id":100}]}));
+    for query in ["limit=0", "limit=501", "cursor=bad"] {
+        assert_eq!(get(&format!("/webmentions?{query}")).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn large_pages_stop_before_the_byte_budget_and_resume() {
+    let (store, app) = setup();
+    let now = "2026-01-01T00:00:00Z";
+    for i in 0..9 {
+        let id = store.enqueue(&format!("https://a/{i}"), "https://site/p", now).unwrap();
+        let generation = store.get_mention(id).unwrap().unwrap().generation;
+        store.mark_verified(id, generation, &"x".repeat(1 << 20), None, now).unwrap();
+    }
+    let get = |path: &str| app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap());
+    let first = get("/webmentions").await.unwrap();
+    let link = first.headers()["link"].to_str().unwrap().to_owned();
+    let data = axum::body::to_bytes(first.into_body(), 8 << 20).await.unwrap();
+    assert_eq!(serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap().len(), 7);
+    let last = get(&format!("/webmentions{}", link[1..].split('>').next().unwrap())).await.unwrap();
+    assert!(last.headers().get("link").is_none());
+    let data = axum::body::to_bytes(last.into_body(), 8 << 20).await.unwrap();
+    assert_eq!(serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap().len(), 2);
+}

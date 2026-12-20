@@ -190,6 +190,24 @@ impl Store {
         Ok(())
     }
 
+    // Release the shared connection before parsing or serializing a page's next row.
+    pub(crate) fn next_verified(&self, before: Option<&(String, i64)>, target: Option<&str>) -> Result<Option<Mention>> {
+        let conn = self.conn.lock().unwrap();
+        let mut sql = format!("SELECT {COLUMNS} FROM mentions WHERE status='verified'");
+        let mut args: Vec<&dyn rusqlite::ToSql> = Vec::new();
+        if let Some((date, id)) = before {
+            sql.push_str(" AND (received_at,id) < (?,?)");
+            args.extend([date as &dyn rusqlite::ToSql, id]);
+        }
+        if let Some(ref url) = target {
+            sql.push_str(" AND target = ?");
+            args.push(url);
+        }
+        sql.push_str(" ORDER BY received_at DESC,id DESC LIMIT 1");
+        let mut stmt = conn.prepare_cached(&sql)?;
+        Ok(stmt.query_row(args.as_slice(), from_row).optional()?)
+    }
+
     pub fn verified(&self) -> Result<Vec<Mention>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(&format!(

@@ -116,7 +116,10 @@
   }
 
   // --- tabs ---
+  var activityScroll = 0;
   function showTab(name) {
+    var leaving = document.querySelector('#webmentions.active');
+    if (leaving && name !== 'webmentions') activityScroll = window.scrollY;
     var panels = document.querySelectorAll('section[data-panel]');
     for (var i = 0; i < panels.length; i++) panels[i].classList.toggle('active', panels[i].id === name);
     var links = document.querySelectorAll('nav.tabs a[data-tab]');
@@ -124,6 +127,7 @@
       if (links[j].getAttribute('data-tab') === name) links[j].setAttribute('aria-current', 'page');
       else links[j].removeAttribute('aria-current');
     }
+    if (name === 'webmentions' && !leaving) window.scrollTo({ top: activityScroll, behavior: 'instant' });
     fitTabLabels(); // the open tab's name is bold, so wider
   }
 
@@ -256,6 +260,95 @@
     } catch (_) {}
   }
 
+  function initActivity() {
+    var pages = document.getElementById('wm-pages');
+    if (!pages) return;
+    var more = document.getElementById('wm-more');
+    var status = document.getElementById('wm-status');
+    var latest = document.getElementById('wm-latest');
+    latest.addEventListener('click', function () { window.location.reload(); });
+    var seen = new Set();
+    var observer;
+    var virtual;
+    async function request(cursor) {
+      var response = await fetch(ROOT + 'api/activity?cursor=' + encodeURIComponent(cursor), { cache: 'no-store', redirect: 'error' });
+      if (!response.ok) throw new Error('activity');
+      return response.json();
+    }
+    function render(page, html) {
+      // Only the authenticated server's escaped ActivityItems fragment goes here.
+      page.innerHTML = html;
+      page.style.height = '';
+      loadRead('webmentions').then(function (read) { fade(page, read); }).catch(function () {});
+    }
+    async function restore(page) {
+      if (page.dataset.loading) return;
+      page.dataset.loading = 'true';
+      try {
+        render(page, (await request(page.dataset.cursor)).html);
+        delete page.dataset.empty;
+      } catch (_) {
+        var retry = document.createElement('button');
+        retry.className = 'btn';
+        retry.textContent = 'Retry loading activity';
+        retry.onclick = function () { restore(page); };
+        page.replaceChildren(retry);
+      } finally { delete page.dataset.loading; }
+    }
+    async function load() {
+      var cursor = more.dataset.cursor;
+      if (!cursor || more.disabled || seen.has(cursor)) return;
+      more.disabled = true;
+      if (observer) observer.unobserve(more);
+      status.textContent = 'Loading activity…';
+      try {
+        var result = await request(cursor);
+        if (result.next && (result.next === cursor || seen.has(result.next))) throw new Error('cursor');
+        var page = document.createElement('div');
+        page.className = 'wm-page';
+        page.dataset.cursor = cursor;
+        render(page, result.html);
+        seen.add(cursor);
+        if (page.childElementCount) {
+          pages.appendChild(page);
+          if (virtual) virtual.observe(page);
+        }
+        more.dataset.cursor = result.next || '';
+        more.hidden = !result.next;
+        more.textContent = 'Load more';
+        status.textContent = result.next ? '' : 'End of activity';
+        if (observer && result.next) observer.observe(more);
+      } catch (_) {
+        status.textContent = 'Could not load activity.';
+        more.textContent = 'Retry';
+      } finally { more.disabled = false; }
+    }
+    more.addEventListener('click', load);
+    if ('IntersectionObserver' in window) {
+      // Keep a measured spacer outside the viewport and refetch on return.
+      // The first page stays mounted so refreshes never move the starting point.
+      virtual = new IntersectionObserver(function (changes) {
+        changes.forEach(function (change) {
+          var page = change.target;
+          if (change.isIntersecting && page.dataset.empty) restore(page);
+          else if (!change.isIntersecting && !page.dataset.empty && !page.contains(document.activeElement)
+              && change.boundingClientRect.height > 0) {
+            page.style.height = change.boundingClientRect.height + 'px';
+            page.dataset.empty = 'true';
+            page.replaceChildren();
+          }
+        });
+      }, { rootMargin: '1200px 0px' });
+      observer = new IntersectionObserver(function (changes) {
+        if (changes.some(function (c) { return c.isIntersecting; })) load();
+      }, { rootMargin: '500px 0px' });
+      if (!more.hidden) observer.observe(more);
+    }
+    setInterval(function () {
+      if (!document.hidden && document.querySelector('#webmentions.active')) refreshWebmentions();
+    }, 60000);
+  }
+
   function refreshWebmentions() {
     var panel = document.getElementById('webmentions');
     if (!panel) return Promise.resolve();
@@ -264,6 +357,12 @@
       .then(function (feed) {
         return loadRead('webmentions').then(function (lastSeen) {
           var banner = document.getElementById('wm-new-banner');
+          var pages = document.getElementById('wm-pages');
+          if (!banner || !pages) return;
+          var latest = document.getElementById('wm-latest');
+          var added = newEntries(feed, pages.dataset.latest).length;
+          latest.hidden = !added;
+          latest.textContent = 'Show ' + added + ' new interaction' + (added === 1 ? '' : 's');
           if (lastSeen == null) {
             return saveRead('webmentions', feed.latest || '').then(function () { fade(panel, feed.latest || ''); setBadge(0); setTabCount('webmentions', 0); });
           }
@@ -443,7 +542,7 @@
         var name = link.getAttribute('data-tab');
         if ('#' + name !== window.location.hash) history.pushState(null, '', '#' + name);
         showTab(name);
-        window.scrollTo({ top: 0, behavior: 'instant' }); // the site's smooth scrolling would crawl back up
+        if (name !== 'webmentions') window.scrollTo({ top: 0, behavior: 'instant' }); // the site's smooth scrolling would crawl back up
       });
     }
     var tl = document.getElementById('timeline');
@@ -465,6 +564,7 @@
     if (flMark) flMark.addEventListener('click', markFollowersRead);
     var posts = document.getElementById('posts');
     if (posts) posts.addEventListener('click', copyPostLink);
+    initActivity();
     var wmMark = document.getElementById('wm-mark-read');
     if (wmMark) wmMark.addEventListener('click', markWebmentionsRead);
     refreshWebmentions();

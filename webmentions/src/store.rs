@@ -25,7 +25,7 @@ pub const JF2_TTL: Duration = Duration::from_secs(60);
 pub struct Store {
     pub(crate) conn: Mutex<Connection>,
     /// The built jf2 children, the mention generation they were built at, and when.
-    jf2_cache: Mutex<Option<(Instant, u64, Arc<Vec<serde_json::Value>>)>>,
+    jf2_cache: Mutex<Option<(Instant, u64, Arc<crate::receive::Page>)>>,
     /// Bumped by every write that can change the list.
     mentions_generation: AtomicU64,
     /// How many times the list was built (not served from the cache).
@@ -47,6 +47,13 @@ impl Store {
         ChangeGuard(self)
     }
 
+    pub(crate) fn revision(&self) -> String {
+        static START: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+        let start = START.get_or_init(|| std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+        format!("{start}-{}", self.mentions_generation.load(Ordering::SeqCst))
+    }
+
     /// A mention was stored, changed or removed: drop the cached jf2 list.
     pub(crate) fn mentions_changed(&self) {
         self.mentions_generation.fetch_add(1, Ordering::SeqCst);
@@ -55,10 +62,10 @@ impl Store {
 
     /// The jf2 children, from the cache while it is under `JF2_TTL` old and
     /// no mention changed since, else from `build`.
-    pub fn jf2_cached<E>(
+    pub(crate) fn jf2_cached<E>(
         &self,
-        build: impl FnOnce() -> Result<Vec<serde_json::Value>, E>,
-    ) -> Result<Arc<Vec<serde_json::Value>>, E> {
+        build: impl FnOnce() -> Result<crate::receive::Page, E>,
+    ) -> Result<Arc<crate::receive::Page>, E> {
         if let Some((at, _, children)) = self.jf2_cache.lock().unwrap().as_ref() {
             if at.elapsed() < JF2_TTL {
                 return Ok(children.clone());
@@ -104,6 +111,8 @@ impl Store {
                 last_error      TEXT,
                 UNIQUE (source, target)
              );
+             CREATE INDEX IF NOT EXISTS mentions_listed ON mentions(status, received_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS mentions_target ON mentions(target, status, received_at DESC, id DESC);
              CREATE INDEX IF NOT EXISTS mentions_due ON mentions (queued, next_attempt_at);
              CREATE TABLE IF NOT EXISTS avatars (
                 hash         TEXT PRIMARY KEY,

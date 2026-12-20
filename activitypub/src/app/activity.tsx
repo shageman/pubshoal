@@ -62,7 +62,7 @@ function ReactionsRow({ row, label, ctx }: { row: Extract<ActivityRow, { targetU
  * The Activity tab: who replied to, mentioned, liked or reposted the site. Its id stays "webmentions", so links and the saved
  * "last seen" keep working. `snapshot` is null when the service has never answered.
  */
-export function ActivityTab({ snapshot, titles, config, ctx }: { snapshot: Snapshot | null; titles: ReadonlyMap<string, string>; config: ActivityConfig; ctx: AppContext }) {
+export function ActivityTab({ snapshot, next, titles, config, ctx }: { snapshot: Snapshot | null; next?: string | null; titles: ReadonlyMap<string, string>; config: ActivityConfig; ctx: AppContext }) {
   if (!snapshot) {
     return (
       <>
@@ -71,13 +71,13 @@ export function ActivityTab({ snapshot, titles, config, ctx }: { snapshot: Snaps
       </>
     );
   }
-  const rows = activityRows(snapshot.entries, config, snapshot.fetchedAt);
+
   const fetched = snapshot.fetchedAt.toISOString();
   return (
     <>
       <h1>Activity</h1>
       <p class="meta">
-        The last 30 days, newest first. Last fetched <time datetime={fetched}>{formatDateTime(fetched, ctx.timeZone, true)}</time>.
+        Newest first. Last fetched <time datetime={fetched}>{formatDateTime(fetched, ctx.timeZone, true)}</time>.
       </p>
       {snapshot.stale && <p class="meta">The activity service did not answer; this is what it last said.</p>}
       {/* At the top: below a year of mentions nobody would find it */}
@@ -86,11 +86,25 @@ export function ActivityTab({ snapshot, titles, config, ctx }: { snapshot: Snaps
         <strong id="wm-new-text"></strong>
         <button id="wm-mark-read" class="btn" type="button">Mark read</button>
       </p>
-      {rows.length === 0 && <p>Nothing in the last 30 days.</p>}
+      <button id="wm-latest" class="btn" type="button" hidden>Show new interactions</button>
+      {!next && activityRows(snapshot.entries, config, null).length === 0 && <p>No activity yet.</p>}
+      <div id="wm-pages" data-latest={snapshot.entries[0]?.["wm-received"] ?? ""}>
+        <div class="wm-page"><ActivityItems entries={snapshot.entries} titles={titles} config={config} ctx={ctx} /></div>
+      </div>
+      <button id="wm-more" type="button" class="btn" data-cursor={next ?? ""} hidden={!next}>Load more</button>
+      <p id="wm-status" role="status"></p>
+    </>
+  );
+}
+
+export function ActivityItems({ entries, titles, config, ctx }: {
+  entries: Jf2Entry[]; titles: ReadonlyMap<string, string>; config: ActivityConfig; ctx: AppContext;
+}) {
+  const rows = activityRows(entries, config, null);
+  return <>
       {rows.map((row) => {
         if ("comment" in row) return <CommentRow w={row.comment} label={targetLabel(row.comment["wm-target"], titles, config)} ctx={ctx} />;
         return <ReactionsRow row={row} label={targetLabel(row.targetUrl, titles, config)} ctx={ctx} />;
       })}
-    </>
-  );
+  </>;
 }

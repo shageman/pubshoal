@@ -135,8 +135,8 @@ describe("WebmentionsCache", () => {
     });
     const first = await cache.get();
     expect(first).toMatchObject({ stale: false });
-    expect(first!.entries).toHaveLength(1);
-    expect(urls[0]).toBe("https://wm.example/webmentions?format=jf2");
+    expect(first!.entries.entries).toHaveLength(1);
+    expect(urls[0]).toBe("https://wm.example/webmentions?format=jf2&limit=50");
     t += 30_000; await cache.get(); expect(calls).toBe(1);
     t += 31_000; fail = true;
     expect(await cache.get()).toMatchObject({ stale: false }); // answered at once; the refresh runs behind it
@@ -144,7 +144,7 @@ describe("WebmentionsCache", () => {
     expect(calls).toBe(2);
     const stale = await cache.get();
     expect(stale).toMatchObject({ stale: true });
-    expect(stale!.entries).toHaveLength(1);
+    expect(stale!.entries.entries).toHaveLength(1);
     expect(stale!.fetchedAt).toEqual(first!.fetchedAt);
     expect(calls).toBe(2); // not retried right away
   });
@@ -156,7 +156,7 @@ describe("WebmentionsCache", () => {
     });
     await cache.get();
     hang = true; t += 61_000;
-    for (let i = 0; i < 3; i++) expect((await cache.get())!.entries).toHaveLength(1);
+    for (let i = 0; i < 3; i++) expect((await cache.get())!.entries.entries).toHaveLength(1);
     expect(calls).toBe(2);
   });
   it("answers null with no good data, and on an error status or a body of the wrong shape", async () => {
@@ -168,7 +168,7 @@ describe("WebmentionsCache", () => {
   it("keeps only photos served from the service's own origin", async () => {
     const photo = (u: string) => entry("like-of", P, { author: { name: "A", photo: u } });
     const cache = new WebmentionsCache("https://wm.example", { fetch: async () => body(photo("https://wm.example/avatars/abc"), photo("https://tracker.example/p.gif"), photo("https://wm.example.evil.example/avatars/x")) });
-    expect((await cache.get())!.entries.map((e) => e.author?.photo)).toEqual(["https://wm.example/avatars/abc", null, null]);
+    expect((await cache.get())!.entries.entries.map((e) => e.author?.photo)).toEqual(["https://wm.example/avatars/abc", null, null]);
   });
 });
 
@@ -207,7 +207,7 @@ const PASSWORD = "correct horse battery staple";
 let router: { restore(): void } | null = null;
 afterEach(() => { router?.restore(); router = null; });
 
-function setup(entries: unknown[] | "down", opts: { config?: Record<string, unknown>; posts?: unknown[] } = {}) {
+function setup(entries: unknown[] | "down", opts: { config?: Record<string, unknown>; posts?: unknown[]; older?: unknown[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "app-activity-"));
   writeFileSync(join(dir, "posts.json"), JSON.stringify(opts.posts ?? []));
   const local = makeLocal({ config: { appPassword: PASSWORD, appName: "Test Inbox", pushUrl: null, postsUrl: join(dir, "posts.json"), webmentionsPublicUrl: "https://wm.example", alsoMine: ["cbra.info"], ...opts.config } });
@@ -215,7 +215,12 @@ function setup(entries: unknown[] | "down", opts: { config?: Record<string, unkn
   let calls = 0;
   let mode: "up" | "down" = entries === "down" ? "down" : "up";
   router = installFetchRouter({
-    "wm.example": async () => { calls++; return mode === "down" ? new Response("no", { status: 502 }) : Response.json({ children: entries }); },
+    "wm.example": async req => {
+      calls++;
+      if (mode === "down") return new Response("no", { status: 502 });
+      if (new URL(req.url).searchParams.has("cursor")) return Response.json({ children: opts.older });
+      return Response.json({ children: entries }, opts.older ? { headers: { Link: '<?cursor=older>; rel="next"' } } : {});
+    },
   });
   const get = async (path: string) => {
     const login = await app.request(`${LOCAL}/app/login`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ password: PASSWORD }) });
@@ -228,6 +233,24 @@ const doc = (html: string) => parseHTML(html).document as unknown as Document;
 const recent = new Date().toISOString();
 
 describe("the Activity tab", () => {
+  it("pages older activity behind authentication and includes it in totals", async () => {
+    const t = setup([entry("like-of", P, { "wm-received": recent })], {
+      older: [entry("in-reply-to", P, { "wm-received": "2020-01-01T12:00:00Z", content: { text: "<script>old()</script>" } })],
+    });
+    const path = "/app/api/activity?cursor=older";
+    expect((await t.app.request(LOCAL + path)).status).toBe(401);
+    const panel = doc(await (await t.get("/app/")).text());
+    expect(panel.querySelector("#wm-more")?.getAttribute("data-cursor")).toBe("older");
+    expect(panel.querySelector("#wm-pages article")).toBeNull();
+    const page = await (await t.get(path)).json();
+    expect(page.next).toBeNull();
+    expect(page.html).toContain("2020-01-01");
+    expect(page.html).not.toContain("<script>");
+    expect((await (await t.get("/app/feed.json")).json()).counts).toMatchObject({ total: 2, replies: 1, likes: 1 });
+    t.down();
+    expect((await t.get(path)).status).toBe(503);
+  });
+
   it("lists comments with the post's title and reactions with avatars", async () => {
     const t = setup([
       entry("in-reply-to", P, { "wm-received": recent, author: { name: "Rae", url: "https://rae.example/", photo: "https://rae.example/p.png" }, url: "https://rae.example/r1" }),

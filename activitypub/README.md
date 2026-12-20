@@ -188,3 +188,19 @@ then, and its first sync only records posts.
 ## App login
 
 `GET $APP_MOUNT/login` shows a password form; `POST $APP_MOUNT/login` (field `password`) answers 303 to `$APP_MOUNT/` and sets `app_session` (`HttpOnly; Secure; SameSite=Strict`, 90 days, scoped to `$APP_MOUNT`). The cookie is `{issued}.{HMAC}` signed with a key derived from `APP_PASSWORD`; nothing is stored server-side. `POST $APP_MOUNT/logout` clears it (a POST, so another site cannot trigger it). `SameSite=Strict` is the CSRF protection. Every path under `$APP_MOUNT` needs the session except the login form, the login POST and logout (redirect to the login page, or 401 JSON under `/api/`). Five failed logins per minute per client IP answer 429; the client IP follows `TRUSTED_PROXIES`. The counter lives in memory.
+
+## Activity history
+
+The Activity tab requests 50 interactions at a time. Scroll near the bottom
+or use **Load more** to continue beyond the initial page. A failed page can
+be retried. A button at the top reveals new activity on demand. Switching
+tabs preserves the reading position. Distant pages are fetched again when
+you scroll back. Reaction groups can split at a page boundary.
+
+The authenticated `GET {APP_MOUNT}/api/activity?cursor=…` route renders the
+next page. Post totals and push counts span the archive. On a changed service
+revision, the app walks the pages separately, using temporary SQLite storage
+for deduplication. A slow first scan can leave post totals pending until a
+refresh. A failed scan keeps the last complete summary. The unread feed covers
+up to 1,000 recent interactions within 30 days and the notification feed
+includes up to 100 comments.

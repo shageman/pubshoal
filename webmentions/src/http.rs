@@ -30,6 +30,7 @@ pub fn app(state: AppState) -> anyhow::Result<Router> {
         .allow_origin(AllowOrigin::predicate(move |origin, _| {
             origin.as_bytes() == allowed_origin_clone.as_bytes()
         }))
+        .expose_headers([axum::http::header::LINK])
         .allow_methods([axum::http::Method::GET, axum::http::Method::POST])
         .allow_headers([axum::http::header::CONTENT_TYPE]);
 

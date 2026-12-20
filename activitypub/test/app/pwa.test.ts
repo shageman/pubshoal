@@ -1,3 +1,4 @@
+import { parseHTML } from "linkedom";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -67,4 +68,45 @@ describe("pwa.js helpers", () => {
     expect(source).toContain("credentials: 'same-origin'");
     expect(source).not.toMatch(/Authorization|\/ap\/(read|stars)|stephanhagemann/);
   });
+});
+
+it("loads each cursor once, retries manually and restores a virtual page", async () => {
+  const { document } = parseHTML(`<html><body><div id="wm-pages"></div>
+    <button id="wm-latest"></button><button id="wm-more" data-cursor="start">Load more</button>
+    <p id="wm-status"></p></body></html>`);
+  const callbacks: IntersectionObserverCallback[] = [];
+  class Observer {
+    constructor(cb: IntersectionObserverCallback) { callbacks.push(cb); }
+    observe() {}
+    unobserve() {}
+  }
+  let calls = 0;
+  const fetch = async (url: string) => {
+    if (!url.includes("api/activity")) return Response.json({});
+    if (++calls === 1) return new Response("", { status: 503 });
+    return Response.json({ html: "<article>older</article>", next: null });
+  };
+  runInNewContext(source, { document, navigator: {}, window: { IntersectionObserver: Observer },
+    IntersectionObserver: Observer, setInterval() {}, fetch, URLSearchParams });
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const more = document.getElementById("wm-more")!;
+  const fire = (index: number, target: Element, isIntersecting: boolean) =>
+    callbacks[index]([{ target, isIntersecting, boundingClientRect: { height: 420 } } as IntersectionObserverEntry], {} as IntersectionObserver);
+  fire(1, more, true);
+  fire(1, more, true);
+  await tick();
+  expect(calls).toBe(1);
+  expect(more.textContent).toBe("Retry");
+  more.click();
+  await tick();
+  expect(more.hidden).toBe(true);
+  const page = document.querySelector<HTMLElement>(".wm-page")!;
+  expect(page.textContent).toBe("older");
+  fire(0, page, false);
+  expect(page.childElementCount).toBe(0);
+  expect(page.style.height).toBe("420px");
+  fire(0, page, true);
+  await tick();
+  expect(page.textContent).toBe("older");
+  expect(calls).toBe(3);
 });

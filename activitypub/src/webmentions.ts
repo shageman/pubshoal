@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import type { Config } from "./config.ts";
 import { formatDateTime, formatPlainDate } from "./app/format.ts";
 import { normalizeUrl } from "./objects.ts";
@@ -121,17 +122,17 @@ function inbox(entries: Jf2Entry[], config: Mine & Targets): Jf2Entry[] {
 }
 
 /** What the tab lists, newest first: the inbox plus likes and reposts by others, from the 30 days before the last fetch. */
-function timeline(entries: Jf2Entry[], config: Mine & Targets, lastFetched: Date): Jf2Entry[] {
-  const since = lastFetched.getTime() - WINDOW_DAYS * DAY;
+function timeline(entries: Jf2Entry[], config: Mine & Targets, lastFetched: Date | null): Jf2Entry[] {
+  const since = lastFetched === null ? -Infinity : lastFetched.getTime() - WINDOW_DAYS * DAY;
   const reactions = entries.filter((w) => (like(w) || repost(w)) && !isMine(w, config));
   return newestFirst([...inbox(entries, config), ...reactions].filter((w) => (time(w) ?? -Infinity) >= since));
 }
 
 /**
  * Newest first: each comment to answer, and between two comments one row of likes and reposts per post.
- * `lastFetched` is when the entries were fetched; the window is the 30 days before it.
+ * `lastFetched` is when the entries were fetched; null selects all dates on a cursor page.
  */
-export function activityRows(entries: Jf2Entry[], config: Mine & Targets, lastFetched: Date = new Date()): ActivityRow[] {
+export function activityRows(entries: Jf2Entry[], config: Mine & Targets, lastFetched: Date | null = new Date()): ActivityRow[] {
   const rows: ActivityRow[] = [];
   let run: Jf2Entry[] = [];
   const flush = () => {
@@ -243,14 +244,22 @@ export interface Snapshot<T = Jf2Entry[]> { entries: T; fetchedAt: Date; stale: 
 export interface CacheOptions { name?: string; fetch?: (url: string, init: RequestInit) => Promise<Response>; now?: () => Date; ttlMs?: number; retryMs?: number }
 
 /** `GET /webmentions?format=jf2` of the service; throws when it does not answer with `{children: [...]}`. */
-export async function fetchWebmentions(baseUrl: string, doFetch: NonNullable<CacheOptions["fetch"]> = (u, i) => fetch(u, i)): Promise<Jf2Entry[]> {
-  const res = await doFetch(`${baseUrl}/webmentions?format=jf2`, {
+export interface MentionPage { entries: Jf2Entry[]; next: string | null; revision: string | null }
+
+export async function fetchPage(baseUrl: string, cursor = "", doFetch: NonNullable<CacheOptions["fetch"]> = fetch): Promise<MentionPage> {
+  const query = new URLSearchParams({ format: "jf2", limit: "50" });
+  if (cursor) query.set("cursor", cursor);
+  const res = await doFetch(`${baseUrl}/webmentions?${query}`, {
     headers: { accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) throw new Error(`webmentions answered ${res.status}`);
   const body = rec(await res.json());
   if (!body || !Array.isArray(body.children)) throw new Error("webmentions answered an unexpected body");
-  return normalizeEntries(body.children, new URL(baseUrl).origin);
+  const link = res.headers.get("link");
+  // Only take the opaque cursor. Never fetch a URL supplied by the remote service.
+  const next = link && new URL(link.match(/^<([^>]+)>; rel="next"$/)?.[1] ?? "", baseUrl).searchParams.get("cursor");
+  if (link && (!next || !/^[a-zA-Z0-9_-]{1,512}$/.test(next) || next === cursor)) throw new Error("Invalid continuation");
+  return { entries: normalizeEntries(body.children, new URL(baseUrl).origin), next, revision: res.headers.get("x-mentions-revision") };
 }
 
 /**
@@ -315,8 +324,50 @@ export class SwrCache<T> {
 }
 
 /** The activity entries, cached. */
-export class WebmentionsCache extends SwrCache<Jf2Entry[]> {
+export class WebmentionsCache extends SwrCache<MentionPage> {
   constructor(baseUrl: string, opts: CacheOptions = {}) {
-    super(() => fetchWebmentions(baseUrl, opts.fetch), { name: "activity", ...opts });
+    super(() => fetchPage(baseUrl, "", opts.fetch), { name: "activity", ...opts });
+  }
+}
+
+/** Keep only the recent feed and per-post totals. SQLite spills the archive-wide
+ * deduplication keys to a temporary file, closed even on a failed refresh. */
+export async function summarize(first: MentionPage, config: Mine & Targets, load: (cursor: string) => Promise<MentionPage>) {
+  const counts = { total: 0, replies: 0, likes: 0, reposts: 0, mentions: 0 };
+  const totals: Record<string, Engagement> = Object.create(null);
+  const recent: Jf2Entry[] = [];
+  const comments: Jf2Entry[] = [];
+  const db = new DatabaseSync("");
+  try {
+    db.exec("BEGIN; CREATE TABLE seen(slug TEXT, source TEXT, property TEXT, PRIMARY KEY(slug,source,property)) WITHOUT ROWID");
+    const insert = db.prepare("INSERT OR IGNORE INTO seen VALUES (?, ?, ?)");
+    const deadline = Date.now() + 120_000;
+    let page = first;
+    for (;;) {
+      for (const w of page.entries) {
+        counts.total++;
+        if (reply(w)) counts.replies++;
+        if (like(w)) counts.likes++;
+        if (repost(w)) counts.reposts++;
+        if (mention(w)) counts.mentions++;
+        if (isMine(w, config) || isTest(w)) continue;
+        // The feed needs only the reshare prefix, never the post body.
+        const compact = { ...w, content: reshare(w) ? { text: "Shared a post by " } : null };
+        if (recent.length < 1000) recent.push(compact);
+        else if (comment(w) && comments.length < 100) comments.push(compact);
+        const slug = postSlugOf(w["wm-target"], config);
+        if (!slug || !insert.run(slug, String(w.url ?? w["wm-id"]), w["wm-property"]).changes) continue;
+        const t = totals[slug] ??= { likes: 0, reposts: 0, replies: 0 };
+        if (like(w)) t.likes++;
+        if (repost(w)) t.reposts++;
+        if (reply(w) || mention(w)) t.replies++;
+      }
+      if (!page.next) break;
+      if (Date.now() >= deadline) throw new Error("activity summary timed out");
+      page = await load(page.next);
+    }
+    return { counts, totals, recent, comments, revision: first.revision };
+  } finally {
+    db.close();
   }
 }

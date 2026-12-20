@@ -3,11 +3,13 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
-    Form, Json, Router,
+    Form, Router,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use url::Url;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use std::sync::Arc;
 
 use crate::avatars;
 use crate::http::AppState;
@@ -134,65 +136,108 @@ struct Item {
 #[derive(Deserialize)]
 struct ListQuery {
     format: Option<String>,
+    limit: Option<usize>,
+    cursor: Option<String>,
+    target: Option<String>,
 }
 
-/// Verified mentions, newest first. By default each carries its stored source
-/// page (`html`) or finished `entry`; with `?format=jf2` they are jf2 entries,
-/// `{"children": [...]}`, stored pages converted and stored entries as stored.
+pub(crate) struct Page {
+    body: axum::body::Bytes,
+    next: Option<String>,
+    revision: String,
+}
+
+type Cursor = (String, i64);
+const PAGE_BYTES: usize = 8 * 1024 * 1024;
+
 async fn list(State(s): State<AppState>, Query(q): Query<ListQuery>) -> Response {
     let jf2 = match q.format.as_deref() {
         None => false,
         Some("jf2") => true,
         Some(_) => return (StatusCode::BAD_REQUEST, "format must be jf2\n").into_response(),
     };
-    // The list is public and parsing every stored page is CPU work, so the
-    // jf2 form is built at most once a minute (or after a mention changes),
-    // and off the async workers.
-    if jf2 {
-        let (store, public_url) = (s.store.clone(), s.public_url.clone());
-        let built = tokio::task::spawn_blocking(move || {
-            store.jf2_cached(|| {
-                let items = items(&store, &public_url)?;
-                Ok::<_, anyhow::Error>(items.into_iter().filter_map(jf2_entry).collect())
-            })
-        })
-        .await;
-        return match built {
-            Ok(Ok(children)) => Json(serde_json::json!({ "children": &*children })).into_response(),
-            Ok(Err(e)) => {
-                tracing::error!("list jf2: {e:#}");
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-            Err(e) => {
-                tracing::error!("list jf2: {e}");
-                StatusCode::INTERNAL_SERVER_ERROR.into_response()
-            }
-        };
+    let limit = q.limit.unwrap_or(100);
+    if !(1..=500).contains(&limit) || q.target.as_ref().is_some_and(|t| t.len() > MAX_URL_LEN) {
+        return StatusCode::BAD_REQUEST.into_response();
     }
-    match items(&s.store, &s.public_url) {
-        Ok(items) => Json(items).into_response(),
-        Err(e) => {
+    let before = match q.cursor {
+        None => None,
+        Some(c) => match URL_SAFE_NO_PAD.decode(c).ok().and_then(|b| serde_json::from_slice::<Cursor>(&b).ok()) {
+            Some(key) => Some(key),
+            None => return StatusCode::BAD_REQUEST.into_response(),
+        },
+    };
+    // Only cache the default first page. Bound concurrent parsing across all queries.
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let Ok(slot) = SLOTS.try_acquire() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        let cache = jf2 && before.is_none() && q.target.is_none() && limit == 100;
+        let build = || build_page(&s.store, &s.public_url, jf2, limit, before, q.target);
+        if cache { s.store.jf2_cached(build) } else { build().map(Arc::new) }
+    }).await;
+    let page = match result {
+        Ok(Ok(page)) => page,
+        Ok(Err(e)) => {
             tracing::error!("list: {e:#}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let mut response = ([(header::CONTENT_TYPE, "application/json")], page.body.clone()).into_response();
+    response.headers_mut().insert("x-mentions-revision", page.revision.parse().unwrap());
+    if let Some(link) = &page.next {
+        response.headers_mut().insert(header::LINK, link.parse().expect("URL encoded link"));
     }
+    response
 }
 
-fn items(store: &crate::store::Store, public_url: &str) -> anyhow::Result<Vec<Item>> {
-    Ok(store
-        .verified()?
-        .into_iter()
-        .map(|m| Item {
-            id: m.id,
-            source: m.source,
-            target: m.target,
-            received: m.received_at,
-            updated: m.updated_at,
+fn build_page(store: &crate::store::Store, public_url: &str, jf2: bool, limit: usize,
+              mut before: Option<Cursor>, target: Option<String>) -> anyhow::Result<Page> {
+    let revision = store.revision();
+    let mut body = if jf2 { br#"{"children":["#.to_vec() } else { vec![b'['] };
+    let mut comma = false;
+    let mut next = None;
+    // Count scanned rows too, so malformed entries cannot force an archive scan.
+    for i in 0..=limit {
+        let Some(m) = store.next_verified(before.as_ref(), target.as_deref())? else { break };
+        let key = (m.received_at.clone(), m.id);
+        let item = Item {
+            id: m.id, source: m.source, target: m.target, received: m.received_at, updated: m.updated_at,
             avatar: m.avatar.map(|h| avatars::public_url(public_url, &h)),
             entry: if m.html.is_some() { None } else { m.entry.and_then(|e| serde_json::from_str(&e).ok()) },
             html: m.html,
-        })
-        .collect())
+        };
+        if i < limit {
+            let bytes = if jf2 {
+                jf2_entry(item).map(|v| serde_json::to_vec(&v)).transpose()?
+            } else { Some(serde_json::to_vec(&item)?) };
+            if let Some(bytes) = bytes {
+                if !comma || body.len() + bytes.len() + 3 <= PAGE_BYTES {
+                    if comma { body.push(b','); }
+                    body.extend(bytes);
+                    comma = true;
+                    before = Some(key);
+                    continue;
+                }
+            } else {
+                before = Some(key);
+                continue;
+            }
+        }
+        let cursor = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&before)?);
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("limit", &limit.to_string()).append_pair("cursor", &cursor);
+        if jf2 { query.append_pair("format", "jf2"); }
+        if let Some(t) = &target { query.append_pair("target", t); }
+        next = Some(format!("<?{}>; rel=\"next\"", query.finish()));
+        break;
+    }
+    body.push(b']');
+    if jf2 { body.push(b'}'); }
+    Ok(Page { body: body.into(), next, revision })
 }
 
 /// One mention as jf2, or None to leave it out. A page the parser cannot

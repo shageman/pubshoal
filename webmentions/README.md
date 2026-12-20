@@ -22,7 +22,7 @@ host name (for example `webmentions.example.org`) and does three jobs:
   `outgoing` table is the ledger: a sent target is never sent again, and a
   failed one is retried after 30 days.
 
-`GET /webmentions` lists all verified mentions, newest first, each with its
+`GET /webmentions` lists a page of verified mentions, newest first, each with its
 stored source page (`html`) or, for ones imported from webmention.io or
 delivered by the ActivityPub service, a finished `entry`.
 `GET /webmentions?format=jf2` gives the same mentions as jf2 entries,
@@ -40,6 +40,23 @@ Avatars are served from `GET /avatars/<hash>`.
 
 Everything lives in the SQLite database on the `/data` volume: back it up
 (see [Storage and backups](#storage-and-backups)). `PUBLIC_URL` is the base for avatar links.
+
+## Reading all pages
+
+Both formats return newest first, with higher IDs first for equal receive times.
+**Existing readers must now follow pagination** or they will miss older responses.
+Start with `GET /webmentions?format=jf2&limit=50`, then resolve the URL in
+`Link: <?limit=50&cursor=…&format=jf2>; rel="next"` against the current request
+URL. Keep following it until the header is absent, even after a short or empty
+page. Process one page at a time. The response bodies keep their previous shapes.
+
+- `limit` defaults to 100. Values outside 1–500 and malformed cursors return 400.
+- `target` filters by the exact URL. Percent-encode it as a query parameter.
+- Pages stop at 8 MiB of serialized JSON. A single oversized record travels
+  alone so the reader can always advance. The limit counts scanned rows,
+  including any unparseable JF2 entries.
+- Cursors are opaque. This is a live list. Newer arrivals appear on a fresh
+  read of the first page. A busy service can return 503, so retry with backoff.
 
 ## Limits
 
