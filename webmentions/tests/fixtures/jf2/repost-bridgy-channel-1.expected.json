@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "AI",
+    "url": "https://channel.example/@ai",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000005"
+  },
+  "url": "https://ap.bridge.example/convert/web/https://channel.example/users/ai/statuses/117300000000000016/activity",
+  "published": "2040-01-10T09:00:00+00:00",
+  "published_ts": 2209798800,
+  "wm-received": "2040-01-10T09:00:00Z",
+  "wm-id": 3100013,
+  "wm-source": "https://ap.bridge.example/convert/web/https://channel.example/users/ai/statuses/117300000000000016/activity",
+  "wm-target": "https://garden.example/posts/plant-labels",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "Shared <a href=\"https://garden.example/posts/garden-index\">a post</a> by <span class=\"h-card\"><data class=\"p-uid\" value=\"garden.example\"></data><a class=\"p-name u-url\" href=\"https://garden.example\">Mira Chen</a><a class=\"u-url\" href=\"https://code.example/mira/\"></a><a class=\"u-url\" href=\"https://profiles.example/mira\"></a></span><p>The index has two sections:</p><ul><li>Seed trays</li><li>Watering notes</li></ul><p>See the <a href=\"https://garden.example/posts/plant-labels\">plant labels</a> for the matching colour codes.</p><div class=\"hidden\">\n    #ai\n    #water\n    #labels\n  </div><a class=\"tag\" href=\"https://guides.example/seed-trays\">Seed trays</a><a class=\"tag\" href=\"https://guides.example/watering\">Watering</a><a class=\"tag\" href=\"https://guides.example/index\">Index</a><a class=\"tag\" href=\"https://garden.example/posts/plant-labels\">Plant labels</a><a class=\"tag\" href=\"https://guides.example/soil\">Soil</a>",
+    "text": "Shared a post by Mira Chen The index has two sections: Seed trays Watering notes See the plant labels for the matching colour codes. #ai #water #labels Seed trays Watering Index Plant labels Soil"
+  },
+  "repost-of": "https://garden.example/posts/plant-labels",
+  "wm-property": "repost-of",
+  "wm-private": false
+}

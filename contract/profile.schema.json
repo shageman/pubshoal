@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "profile.schema.json",
+  "title": "profile.json",
+  "description": "The account's profile. Fields not listed are ignored.",
+  "type": "object",
+  "required": [
+    "name",
+    "url"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "bio": {
+      "type": "string",
+      "description": "Plain text; defaults to empty."
+    },
+    "photo": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Absolute URL of the avatar."
+    },
+    "banner": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Absolute URL of the header image."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Absolute URL of the site's home page."
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      }
+    }
+  }
+}

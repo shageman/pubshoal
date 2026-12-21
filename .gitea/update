@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+// Mechanical dependency updates for the two services, run hourly by
+// .gitea/workflows/update.yml. Nothing is adopted until it has been published
+// for 31 hours:
+//
+// - Base images: each Dockerfile pins `tag@sha256:digest`. A pin moves to the
+//   tag's current digest once Docker Hub says the tag was last pushed at least
+//   31 hours ago. A tag that keeps being re-pushed never settles: if the pinned
+//   image is more than 30 days older than the tag's latest push, the job fails.
+// - activitypub: `npm update --before=<31 hours ago>`, within package.json's
+//   ranges (no majors).
+// - webmentions: `cargo update`, then each crate version published less than
+//   31 hours ago is held back to the newest compatible one that is older.
+//
+// npm and cargo run inside the services' own (newly pinned) base images. A
+// change is pushed to main only after typecheck + vitest, cargo test and a
+// docker build of both images pass. Majors stay manual.
+//
+// Usage: .gitea/update [--dry-run | --check]   (from the repo root; needs Docker)
+//   --dry-run makes every change and runs every check, then prints the diff
+//   instead of committing and pushing.
+//   --check changes nothing and runs every check on the tree as it is (CI).
+"use strict";
+
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+
+const COOLDOWN_MS = 31 * 3600 * 1000;
+const STALE_MS = 30 * 24 * 3600 * 1000;
+const DOCKERFILES = ["activitypub/Dockerfile", "webmentions/Dockerfile"];
+const USER_AGENT = "dependency-update-script (Gitea Actions)";
+const COMMIT_MESSAGE = "Update dependencies (mechanical)";
+
+const dryRun = process.argv.includes("--dry-run");
+const checkOnly = process.argv.includes("--check");
+const cutoff = new Date(Date.now() - COOLDOWN_MS);
+const problems = [];
+const containers = [];
+const STARTED_LABEL = "pubshoal.update.started";
+const STALE_CONTAINER_MS = 60 * 60 * 1000;
+
+function log(message) {
+  console.log(`>>> ${message}`);
+}
+
+function run(cmd, args, { capture = false, ...opts } = {}) {
+  return execFileSync(cmd, args, {
+    encoding: "utf8",
+    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+    ...opts,
+  });
+}
+
+async function getJSON(url) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { "user-agent": USER_AGENT, accept: "application/json" } });
+      if (res.ok) return await res.json();
+      if (res.status < 500 && res.status !== 429) throw new Error(`${url}: HTTP ${res.status}`);
+      if (attempt >= 4) throw new Error(`${url}: HTTP ${res.status}`);
+    } catch (err) {
+      if (attempt >= 4 || /HTTP 4/.test(err.message)) throw err;
+    }
+    await new Promise((r) => setTimeout(r, attempt * 5000));
+  }
+}
+
+// ---------------------------------------------------------------- base images
+
+function readPins() {
+  const pins = [];
+  for (const file of DOCKERFILES) {
+    const re = /^FROM\s+([^\s:@]+):([^\s@]+)@(sha256:[0-9a-f]{64})/gm;
+    for (const m of fs.readFileSync(file, "utf8").matchAll(re)) {
+      pins.push({ file, name: m[1], tag: m[2], digest: m[3] });
+    }
+  }
+  return pins;
+}
+
+function pinnedCreated(ref) {
+  const out = run("docker", ["buildx", "imagetools", "inspect", "--format", "{{json .Image}}", ref], { capture: true });
+  const image = JSON.parse(out);
+  const config = image["linux/amd64"] ?? image;
+  return new Date(config.created);
+}
+
+async function updateImages() {
+  const seen = new Map();
+  for (const pin of readPins()) {
+    const key = `${pin.name}:${pin.tag}@${pin.digest}`;
+    if (seen.has(key)) continue;
+    seen.set(key, true);
+
+    const [namespace, repo] = pin.name.includes("/") ? pin.name.split("/") : ["library", pin.name];
+    const hub = await getJSON(`https://hub.docker.com/v2/namespaces/${namespace}/repositories/${repo}/tags/${pin.tag}`);
+    const pushed = new Date(hub.tag_last_pushed);
+    if (!hub.digest || Number.isNaN(pushed.getTime())) throw new Error(`${pin.name}:${pin.tag}: no digest or push date on Docker Hub`);
+
+    if (hub.digest === pin.digest) {
+      log(`${pin.name}:${pin.tag} is current`);
+    } else if (pushed <= cutoff) {
+      log(`${pin.name}:${pin.tag} moves to ${hub.digest} (pushed ${pushed.toISOString()})`);
+      for (const file of DOCKERFILES) {
+        const text = fs.readFileSync(file, "utf8");
+        fs.writeFileSync(file, text.split(`${pin.name}:${pin.tag}@${pin.digest}`).join(`${pin.name}:${pin.tag}@${hub.digest}`));
+      }
+    } else {
+      const created = pinnedCreated(`${pin.name}:${pin.tag}@${pin.digest}`);
+      const behind = pushed - created;
+      log(`${pin.name}:${pin.tag} has a newer image, pushed ${pushed.toISOString()}: waiting (pin is ${Math.round(behind / 86400000)} days older)`);
+      if (behind > STALE_MS) {
+        problems.push(`${pin.name}:${pin.tag} is re-pushed more often than every 31 hours, and the pin is more than 30 days behind: move it by hand`);
+      }
+    }
+  }
+}
+
+function imageOf(file, stage = 0) {
+  const pins = readPins().filter((p) => p.file === file);
+  const p = pins[stage];
+  return `${p.name}:${p.tag}@${p.digest}`;
+}
+
+// ---------------------------------------------------- containers for npm/cargo
+
+// The job itself runs in a container that talks to the runner's Docker over
+// its socket, so bind mounts would name the runner's paths, not ours: files go
+// in and out with docker cp instead. The whole repo goes in (the services
+// share contract/), and commands run in the service's own folder.
+function startContainer(image, service) {
+  const folder = service;
+  const name = `update-${service}-${process.pid}`;
+  run("docker", ["run", "-d", "--rm", "--name", name, "--label", `${STARTED_LABEL}=${Date.now()}`,
+                 "--entrypoint", "sleep", image, "infinity"], { capture: true });
+  containers.push(name);
+  run("docker", ["cp", ".", `${name}:/work`]);
+  const cwd = `/work/${service}`;
+  return {
+    exec: (script) => run("docker", ["exec", "-w", cwd, name, "sh", "-c", script]),
+    out: (script) => run("docker", ["exec", "-w", cwd, name, "sh", "-c", script], { capture: true }),
+    fetch: (file) => run("docker", ["cp", `${name}:${cwd}/${file}`, `${folder}/${file}`]),
+    put: (file) => run("docker", ["cp", `${folder}/${file}`, `${name}:${cwd}/${file}`]),
+  };
+}
+
+// stopContainers never runs when the job is cancelled or times out, and the
+// containers sleep forever on the runner's Docker. Each run removes the ones
+// more than an hour old (jobs time out at 45 minutes); younger ones may
+// belong to a run in progress (CI's --check can run beside the update).
+function removeStaleContainers() {
+  const out = run("docker", ["ps", "-a", "--filter", `label=${STARTED_LABEL}`,
+                             "--format", `{{.Names}} {{.Label "${STARTED_LABEL}"}}`], { capture: true });
+  for (const line of out.split("\n").filter(Boolean)) {
+    const [name, started] = line.split(" ");
+    if (Date.now() - Number(started) > STALE_CONTAINER_MS) {
+      log(`removing ${name}, left behind by an earlier run`);
+      try {
+        execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+      } catch {}
+    }
+  }
+}
+
+function stopContainers() {
+  for (const name of containers.splice(0)) {
+    try {
+      execFileSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+    } catch {}
+  }
+}
+
+// ------------------------------------------------------------------------ npm
+
+function updateNpm(node) {
+  log(`npm update --before=${cutoff.toISOString()}`);
+  node.exec(`npm update --before=${cutoff.toISOString()} --no-audit --no-fund`);
+  node.fetch("package.json");
+  node.fetch("package-lock.json");
+}
+
+// ---------------------------------------------------------------------- cargo
+
+function lockPackages(text) {
+  const packages = [];
+  for (const block of text.split("[[package]]").slice(1)) {
+    const field = (k) => (block.match(new RegExp(`^${k} = "([^"]*)"`, "m")) || [])[1];
+    if ((field("source") || "").startsWith("registry+")) packages.push({ name: field("name"), version: field("version") });
+  }
+  return packages;
+}
+
+function parseVersion(v) {
+  const [core, pre] = v.split("-", 2);
+  return { parts: core.split("+")[0].split(".").map(Number), pre: pre || "" };
+}
+
+function compareVersions(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  for (let i = 0; i < 3; i++) if (x.parts[i] !== y.parts[i]) return x.parts[i] - y.parts[i];
+  return 0;
+}
+
+// Cargo's default (caret) compatibility: same major, or same minor for 0.x,
+// or the same patch for 0.0.x.
+function compatible(a, b) {
+  const [x, y] = [parseVersion(a).parts, parseVersion(b).parts];
+  if (x[0] !== y[0]) return false;
+  if (x[0] > 0) return true;
+  if (x[1] !== y[1]) return false;
+  return x[1] > 0 || x[2] === y[2];
+}
+
+const crateCache = new Map();
+async function crateVersions(name) {
+  if (!crateCache.has(name)) {
+    const versions = [];
+    let url = `https://crates.io/api/v1/crates/${encodeURIComponent(name)}/versions?per_page=100`;
+    for (let page = 0; url && page < 10; page++) {
+      const data = await getJSON(url);
+      versions.push(...data.versions);
+      url = data.meta?.next_page ? `https://crates.io/api/v1/crates/${encodeURIComponent(name)}/versions${data.meta.next_page}` : null;
+    }
+    crateCache.set(name, versions);
+  }
+  return crateCache.get(name);
+}
+
+async function updateCargo(rust) {
+  const read = () => lockPackages(rust.out("cat Cargo.lock"));
+  const key = (p) => `${p.name}@${p.version}`;
+  const before = new Set(read().map(key));
+
+  log("cargo update");
+  rust.exec("cargo update");
+
+  for (let round = 1; ; round++) {
+    const fresh = [];
+    for (const p of read()) {
+      if (before.has(key(p))) continue;
+      const version = (await crateVersions(p.name)).find((v) => v.num === p.version);
+      if (!version) throw new Error(`${key(p)} not found on crates.io`);
+      if (new Date(version.created_at) > cutoff) fresh.push(p);
+    }
+    if (fresh.length === 0) break;
+    if (round > 20) throw new Error(`cargo: still holding back after 20 rounds: ${fresh.map(key).join(", ")}`);
+
+    for (const p of fresh) {
+      const older = (await crateVersions(p.name))
+        .filter((v) => !v.yanked && !v.num.includes("-") && new Date(v.created_at) <= cutoff)
+        .filter((v) => compatible(v.num, p.version) && compareVersions(v.num, p.version) < 0)
+        .sort((a, b) => compareVersions(b.num, a.num))[0];
+      if (!older) {
+        problems.push(`cargo: ${key(p)} is less than 31 hours old and has no older compatible version`);
+        continue;
+      }
+      log(`cargo: holding back ${key(p)} to ${older.num}`);
+      try {
+        rust.exec(`cargo update -p ${key(p)} --precise ${older.num}`);
+      } catch {
+        // Another updated crate needs this version; the next round holds that one back first.
+        log(`cargo: ${key(p)} can't go back yet, retrying next round`);
+      }
+    }
+    if (problems.some((m) => m.startsWith("cargo:"))) {
+      // Something fresh can't be held back: keep the old lockfile entirely.
+      rust.put("Cargo.lock");
+      return;
+    }
+  }
+  rust.fetch("Cargo.lock");
+}
+
+// ----------------------------------------------------------------- git & push
+
+function changed() {
+  return run("git", ["status", "--porcelain"], { capture: true }).trim() !== "";
+}
+
+function commitAndPush() {
+  run("git", ["-c", "user.name=Dependency updates", "-c", "user.email=updates@ci-runner.invalid", "commit", "-q", "-am", COMMIT_MESSAGE]);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      run("git", ["push", "origin", "HEAD:main"]);
+      return;
+    } catch (err) {
+      if (attempt >= 3) throw err;
+      log("push rejected; rebasing onto origin/main and retrying");
+      run("git", ["pull", "--rebase", "origin", "main"]);
+    }
+  }
+}
+
+// --------------------------------------------------------------------- checks
+
+function checks(node, rust) {
+  log("checks: activitypub typecheck and tests");
+  node.exec("npm ci --no-audit --no-fund && npm run typecheck && npm test");
+  log("checks: webmentions tests");
+  rust.exec("cargo test --locked");
+  for (const service of ["activitypub", "webmentions"]) {
+    log(`checks: docker build ${service}`);
+    const tag = `update-check-${service}:${process.pid}`;
+    // Plain progress, not -q: with -q a failing build hides the compiler's error.
+    run("docker", ["build", "--progress=plain", "-t", tag, service]);
+    run("docker", ["rmi", tag], { capture: true });
+  }
+}
+
+// ----------------------------------------------------------------------- main
+
+async function main() {
+  if (changed()) throw new Error("the working tree isn't clean");
+  removeStaleContainers();
+
+  if (checkOnly) {
+    checks(startContainer(imageOf("activitypub/Dockerfile"), "activitypub"),
+           startContainer(imageOf("webmentions/Dockerfile"), "webmentions"));
+    return;
+  }
+
+  await updateImages();
+
+  const node = startContainer(imageOf("activitypub/Dockerfile"), "activitypub");
+  updateNpm(node);
+  const rust = startContainer(imageOf("webmentions/Dockerfile"), "webmentions");
+  await updateCargo(rust);
+
+  if (!changed()) {
+    log("nothing to update");
+  } else {
+    run("git", ["--no-pager", "diff", "--stat"]);
+    checks(node, rust);
+
+    if (dryRun) {
+      log("dry run: not committing");
+      run("git", ["--no-pager", "diff", "--", ...DOCKERFILES]);
+    } else {
+      commitAndPush();
+      log("pushed");
+    }
+  }
+
+  if (problems.length) throw new Error(problems.join("\n"));
+}
+
+main()
+  .catch((err) => {
+    console.error(`!!! ${err.message}`);
+    process.exitCode = 1;
+  })
+  .finally(stopContainers);

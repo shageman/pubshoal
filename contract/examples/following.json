@@ -1,0 +1,19 @@
+[
+  {
+    "handle": "@alice@social.example",
+    "network": "fediverse",
+    "following": true,
+    "followed": "2026-10-09"
+  },
+  {
+    "handle": "bob.bsky.social",
+    "network": "bluesky"
+  },
+  {
+    "handle": "carol.bsky.social",
+    "network": "bluesky",
+    "following": false,
+    "followed": "2026-08-01",
+    "unfollowed": "2026-09-10"
+  }
+]

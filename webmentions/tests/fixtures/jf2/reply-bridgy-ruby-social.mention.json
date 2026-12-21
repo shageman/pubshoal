@@ -1,0 +1,8 @@
+{
+  "id": 3000001,
+  "source": "https://ap.bridge.example/convert/web/https://ruby.example/users/rosa/statuses/115200000000000005",
+  "target": "https://garden.example/posts/field-notes",
+  "received": "2040-01-08T09:00:00Z",
+  "updated": "2040-01-08T09:00:00Z",
+  "avatar": null
+}

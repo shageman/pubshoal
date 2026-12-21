@@ -1,0 +1,44 @@
+# Hourly mechanical dependency updates for both services (.gitea/update): base
+# image digests, npm within its ranges, cargo. Nothing is adopted until it has
+# been published for 31 hours. The checks pass first (type check, vitest, cargo
+# test, a docker build of both images); then the change is pushed to main.
+# Majors stay manual. A red run pushes nothing.
+#
+# Repo settings:
+# - variable CI_DOCKER_IMAGE: as in ci.yml.
+# - secret UPDATE_PUSH_KEY: a deploy key with write access to this repo only.
+# - variable UPDATE_PUSH_URL: the ssh URL the job pushes to.
+# - variable UPDATE_KNOWN_HOSTS: the known_hosts line for that URL's host.
+name: update
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}
+jobs:
+  update:
+    runs-on: docker
+    timeout-minutes: 45
+    container:
+      image: ${{ vars.CI_DOCKER_IMAGE }}
+      volumes:
+        - /var/run/docker.sock:/var/run/docker.sock
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Push access
+        env:
+          SSH_KEY: ${{ secrets.UPDATE_PUSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.UPDATE_KNOWN_HOSTS }}
+          PUSH_URL: ${{ vars.UPDATE_PUSH_URL }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/update_key)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          git remote set-url origin "$PUSH_URL"
+
+      - name: Update
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/update_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: .gitea/update

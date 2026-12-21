@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Alex",
+    "url": "https://mastodon.example/@alex",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000003"
+  },
+  "url": "https://ap.bridge.example/convert/web/https://mastodon.example/users/alex%23likes/300000001",
+  "published": null,
+  "published_ts": null,
+  "wm-received": "2040-01-10T09:00:00Z",
+  "wm-id": 3100003,
+  "wm-source": "https://ap.bridge.example/convert/web/https://mastodon.example/users/alex%23likes/300000001",
+  "wm-target": "https://garden.example/posts/garden-index/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<a href=\"https://garden.example/posts/garden-index/\">likes this.</a>",
+    "text": "likes this."
+  },
+  "like-of": "https://garden.example/posts/garden-index/",
+  "wm-property": "like-of",
+  "wm-private": false
+}

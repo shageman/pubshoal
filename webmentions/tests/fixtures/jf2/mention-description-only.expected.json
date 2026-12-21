@@ -1,0 +1,22 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Robin Vale",
+    "url": "https://notes.example/",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000002"
+  },
+  "url": "https://notes.example/reflections/winter-planting/",
+  "published": "2040-01-11T00:00:00+00:00",
+  "published_ts": 2209852800,
+  "wm-received": "2040-01-12T09:00:00Z",
+  "wm-id": 3100007,
+  "wm-source": "https://notes.example/reflections/winter-planting/",
+  "wm-target": "https://garden.example/posts/winter-garden/",
+  "wm-protocol": "webmention",
+  "name": "Planning a winter garden",
+  "summary": "A short note on using old window frames to protect seedlings.",
+  "mention-of": "https://garden.example/posts/winter-garden/",
+  "wm-property": "mention-of",
+  "wm-private": false
+}

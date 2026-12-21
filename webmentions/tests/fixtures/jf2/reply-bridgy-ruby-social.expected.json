@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Rosa Kindly",
+    "url": "https://ruby.example/@rosa",
+    "photo": null
+  },
+  "url": "https://ruby.example/@rosa/115200000000000005",
+  "published": "2040-01-02T09:00:00+00:00",
+  "published_ts": 2209107600,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000001,
+  "wm-source": "https://ap.bridge.example/convert/web/https://ruby.example/users/rosa/statuses/115200000000000005",
+  "wm-target": "https://garden.example/posts/field-notes",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<p>@garden.example@garden.example </p>\n<p>I’ll bring the seed trays 🌱 </p>\n<p><a href=\"https://ruby.example/@rosa/115200000000000105\" rel=\"nofollow noopener\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">ruby.example/@rosa/1152000</span><span class=\"invisible\">00000000105</span></a></p>\n  <a class=\"u-mention\" aria-hidden=\"true\" href=\"https://garden.example/\"></a>",
+    "text": "@garden.example@garden.example \nI’ll bring the seed trays 🌱 \nhttps://ruby.example/@rosa/115200000000000105"
+  },
+  "in-reply-to": "https://garden.example/posts/field-notes",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

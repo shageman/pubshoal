@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Sam Rivera",
+    "url": "https://ruby.example/@sam",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000007"
+  },
+  "url": "https://ap.bridge.example/convert/web/https://ruby.example/users/sam%23likes/1000002",
+  "published": null,
+  "published_ts": null,
+  "wm-received": "2040-01-09T09:00:00Z",
+  "wm-id": 3100004,
+  "wm-source": "https://ap.bridge.example/convert/web/https://ruby.example/users/sam%23likes/1000002",
+  "wm-target": "https://garden.example/posts/greenhouse-log/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<a href=\"https://garden.example/posts/greenhouse-log/\">likes this.</a>",
+    "text": "likes this."
+  },
+  "like-of": "https://garden.example/posts/greenhouse-log/",
+  "wm-property": "like-of",
+  "wm-private": false
+}

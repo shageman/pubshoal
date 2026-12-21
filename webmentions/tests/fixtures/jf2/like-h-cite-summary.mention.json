@@ -1,0 +1,8 @@
+{
+  "id": 3100005,
+  "source": "https://rowan.example/likes/sample-like/",
+  "target": "https://garden.example/",
+  "received": "2040-01-16T09:00:00Z",
+  "updated": "2040-01-16T09:00:00Z",
+  "avatar": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000004"
+}

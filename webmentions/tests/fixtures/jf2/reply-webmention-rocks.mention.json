@@ -1,0 +1,8 @@
+{
+  "id": 3100012,
+  "source": "https://receiver.example/receive/1/sample-receipt",
+  "target": "https://garden.example/posts/field-notes/",
+  "received": "2040-01-09T09:00:00Z",
+  "updated": "2040-01-09T09:00:00Z",
+  "avatar": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000001"
+}

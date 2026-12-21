@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "following.schema.json",
+  "title": "following.json",
+  "description": "Accounts to follow, optional. An entry with a handle that is neither kind, or with a wrong-typed or malformed field, makes the whole file unreadable (nothing changes). Handles are trimmed and lowercased; duplicate current entries collapse. An entry with `following: false` is a past follow kept as history: it counts as absent, so the account is not followed, and one currently followed is unfollowed.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "handle"
+    ],
+    "properties": {
+      "handle": {
+        "type": "string",
+        "pattern": "^\\s*@?([A-Za-z0-9_.-]+@)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+\\s*$",
+        "description": "user@host or @user@host for a fediverse account; a bare domain-like handle (name.bsky.social) for Bluesky."
+      },
+      "network": {
+        "enum": [
+          "fediverse",
+          "bluesky"
+        ],
+        "description": "Informational; derived from the handle."
+      },
+      "following": {
+        "type": "boolean",
+        "default": true,
+        "description": "False for a past follow, kept only as history. Defaults to true."
+      },
+      "followed": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "type": "string",
+            "format": "date-time"
+          }
+        ],
+        "description": "When the account was followed: a date (2026-10-09) or an ISO date-time. Informational."
+      },
+      "unfollowed": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "type": "string",
+            "format": "date-time"
+          }
+        ],
+        "description": "When the account was unfollowed. Informational."
+      }
+    }
+  }
+}

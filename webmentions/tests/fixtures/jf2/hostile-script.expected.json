@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Mallory",
+    "url": "https://x.example/",
+    "photo": null
+  },
+  "url": "https://x.example/1",
+  "published": null,
+  "published_ts": null,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000102,
+  "wm-source": "https://x.example/hostile-script",
+  "wm-target": "https://garden.example/posts/p/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<script>alert(1)</script><img src=\"https://x.example/x\" onerror=\"alert(1)\">Hi <b>there</b>",
+    "text": "https://x.example/xHi there"
+  },
+  "in-reply-to": "https://garden.example/posts/p/",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

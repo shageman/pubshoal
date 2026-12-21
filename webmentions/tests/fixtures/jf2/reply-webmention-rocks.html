@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+  <title>Receiver Example</title>
+  <link href="/assets/semantic.min.css" rel="stylesheet">
+  <link href="/assets/style.css" rel="stylesheet">
+  <link href="/assets/test.css" rel="stylesheet">
+
+  <script src="/assets/jquery-1.11.3.min.js"></script>
+  <script src="/assets/semantic.min.js"></script>
+  <script src="/assets/script.js"></script>
+
+  
+</head>
+<body>
+
+
+
+<div class="post-container h-entry">
+
+  <div class="post-main" style="margin-bottom: 12px;">
+    <a href="https://garden.example/posts/field-notes/" class="u-in-reply-to">https://garden.example/posts/field-notes/</a>
+  </div>
+
+  <div class="post-main">
+    <div class="left p-author h-card">
+      <a href="/">
+        <img src="/assets/receiver-icon.png" width="80" class="u-photo" alt="Receiver Example">
+      </a>
+    </div>
+    <div class="right">
+      <h1 class="p-name"><a href="/receive/1">Receiver Example #1</a></h1>
+      <div class="e-content"><p>The cold frame worked through its first frost. I followed the <a href="https://guides.example/ventilation">ventilation guide</a>.</p>
+        <p>On sunny days I leave the lid open by <code>5 cm</code>.</p></div>
+      <div class="meta">
+        <a href="/receive/1" class="u-url">
+          Published:
+          <time class="dt-published" datetime="2040-01-08T09:00:00-07:00">
+            January 8, 2040 9:00am -07:00          </time>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="single-column">
+  <div class="post-footer">
+    <p>This response is a sample for the receiver.</p>
+  </div>
+</div>
+
+<div id="test-num" data-num="1"></div>
+<input type="hidden" id="source" value="https://receiver.example/receive/1/sample-receipt">
+<input type="hidden" id="target" value="https://garden.example/posts/field-notes/">
+<input type="hidden" id="code" value="sample-receipt">
+
+</body>
+</html>

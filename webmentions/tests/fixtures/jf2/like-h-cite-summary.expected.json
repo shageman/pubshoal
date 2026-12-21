@@ -1,0 +1,21 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Rowan Ellis",
+    "url": "https://rowan.example",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000004"
+  },
+  "url": "https://rowan.example/likes/sample-like/",
+  "published": "2040-01-16T09:00:00+00:00",
+  "published_ts": 2210317200,
+  "wm-received": "2040-01-16T09:00:00Z",
+  "wm-id": 3100005,
+  "wm-source": "https://rowan.example/likes/sample-like/",
+  "wm-target": "https://garden.example/",
+  "wm-protocol": "webmention",
+  "summary": "Liked\nPlanning a winter garden\nby Mira\nChen Post detailsLow hoops and a clear cover keep the seedlings out of the wind.",
+  "like-of": "https://garden.example/",
+  "wm-property": "like-of",
+  "wm-private": false
+}

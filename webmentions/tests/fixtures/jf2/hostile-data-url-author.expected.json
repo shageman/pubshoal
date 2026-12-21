@@ -1,0 +1,20 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "data:text/html,hello",
+    "url": null,
+    "photo": null
+  },
+  "url": "https://x.example/hostile-data-url-author",
+  "published": null,
+  "published_ts": null,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000101,
+  "wm-source": "https://x.example/hostile-data-url-author",
+  "wm-target": "https://garden.example/posts/p/",
+  "wm-protocol": "webmention",
+  "like-of": "https://garden.example/posts/p/",
+  "wm-property": "like-of",
+  "wm-private": false
+}

@@ -1,0 +1,8 @@
+{
+  "id": 3000002,
+  "source": "https://at.bridge.example/convert/web/at://did:plc:example/app.bsky.feed.post/1",
+  "target": "https://garden.example/",
+  "received": "2040-01-08T09:00:00Z",
+  "updated": "2040-01-08T09:00:00Z",
+  "avatar": null
+}

@@ -1,0 +1,153 @@
+# An example docker compose setup for one site, example.org, with its fediverse
+# account @me@example.org, its own Bluesky PDS, and the private app at /app.
+# Secrets come from a .env file next to this one (never commit it):
+#
+#   INTERNAL_TOKEN=            openssl rand -hex 32 (both services share it)
+#   APP_PASSWORD=              20+ characters, for the private app's login
+#   VAPID_PRIVATE_KEY=         see ../webmentions/README.md, "VAPID keys"
+#   VAPID_PUBLIC_KEY=
+#   BLUESKY_APP_PASSWORD=      an app password of the site's Bluesky account
+#   PDS_JWT_SECRET=            see ../activitypub/README.md, "Setting up the PDS"
+#   PDS_ADMIN_PASSWORD=
+#   PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=
+#
+# Every setting is described in the services' READMEs. Leave out the pds
+# service and the BLUESKY_* settings to run without Bluesky.
+
+services:
+  webmentions:
+    build: ../webmentions
+    restart: always
+    # It fetches strangers' pages: the image's uid 1000 user, no capabilities,
+    # no privilege gain, and a read-only root filesystem. It writes only its
+    # volume and /tmp.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SITE_HOSTS: example.org,www.example.org
+      SITE_FILES: /srv/example.org/federation
+      PUBLIC_URL: https://webmentions.example.org
+      ALLOWED_ORIGIN: https://example.org
+      # The private app's feed, read from activitypub over the compose network.
+      FEED_URL: http://activitypub:8090/app/feed.json
+      WEBMENTIONS_URL: https://example.org/app/#webmentions
+      VAPID_SUBJECT: mailto:me@example.org
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      # Limits on POST /webmention (the defaults shown): submissions a minute
+      # from all senders together (over it: 429), and mentions waiting to be
+      # checked (over it: 503). Stored mentions never count against the queue.
+      # Per-address limits belong in the reverse proxy.
+      # WEBMENTION_RATE_PER_MINUTE: 300
+      # WEBMENTION_QUEUE_LIMIT: 1000
+    volumes:
+      # Every interaction is kept for good, so this only grows: watch the
+      # disk and back it up (see ../webmentions/README.md, "Storage and backups").
+      - webmentions-data:/data
+      # Only the site's JSON files (SITE_FILES), read-only: never the whole
+      # site. Or set SITE_FILES to an https URL and SITE_FILES_TOKEN instead.
+      # A bind mount holds on to the directory it found at startup: the site's
+      # build must write the files inside this directory, not replace the
+      # directory itself (or switch a symlink to a new one), or the services
+      # keep reading the old copy until they are restarted.
+      - /srv/example.org/federation:/srv/example.org/federation:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  activitypub:
+    build: ../activitypub
+    restart: always
+    # Its inbox takes requests from any server on the internet: the image's
+    # node user (uid 1000), no capabilities, no privilege gain, and a read-only
+    # root filesystem. Its keys live in the volume: losing it loses the account.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      # Followers follow the actor URL these make: never change SITE_URL or ACTOR_ID.
+      SITE_URL: https://example.org
+      ACTOR_ID: example.org
+      USERNAME: me
+      POST_PATH: /posts/{slug}
+      SITE_FILES: /srv/example.org/federation
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      APP_PASSWORD: ${APP_PASSWORD}
+      APP_NAME: Inbox
+      # The gateway of this compose network, as the proxy reaches the published
+      # port from the host: docker network inspect <project>_default.
+      TRUSTED_PROXIES: 172.18.0.1
+      PUSH_URL: https://webmentions.example.org
+      WEBMENTIONS_PUBLIC_URL: https://webmentions.example.org
+      TIMEZONE: Europe/Berlin
+      BLUESKY_PDS_URL: http://pds:3000
+      BLUESKY_HANDLE: example.org
+      BLUESKY_APP_PASSWORD: ${BLUESKY_APP_PASSWORD}
+    volumes:
+      - activitypub-data:/data
+      # The same JSON files as webmentions, and nothing else of the site. A
+      # STATS_PATH outside this directory needs its own mount.
+      - /srv/example.org/federation:/srv/example.org/federation:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  pds:
+    # The official Bluesky PDS, unchanged. The volume and the rotation key
+    # together control the accounts: losing both loses them.
+    image: ghcr.io/bluesky-social/pds:0.4
+    restart: always
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:2583:3000"
+    environment:
+      PDS_HOSTNAME: pds.example.org
+      PDS_PORT: 3000
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_DID_PLC_URL: https://plc.directory
+      PDS_BSKY_APP_VIEW_URL: https://api.bsky.app
+      PDS_BSKY_APP_VIEW_DID: did:web:api.bsky.app
+      PDS_REPORT_SERVICE_URL: https://mod.bsky.app
+      PDS_REPORT_SERVICE_DID: did:plc:ar7c4by46qjdydhdevvrndac
+      PDS_CRAWLERS: https://bsky.network
+      PDS_JWT_SECRET: ${PDS_JWT_SECRET}
+      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD}
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX}
+    volumes:
+      - pds-data:/pds
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/xrpc/_health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  webmentions-data:
+  activitypub-data:
+  pds-data:

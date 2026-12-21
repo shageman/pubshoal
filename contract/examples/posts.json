@@ -1,0 +1,24 @@
+[
+  {
+    "slug": "2026-10-01-10-00-00-hello",
+    "url": "https://example.org/posts/2026-10-01-10-00-00-hello",
+    "type": "post",
+    "title": null,
+    "summary": "Hello there",
+    "html": "<p>Hello <a href=\"https://example.org/about\">there</a></p>",
+    "images": [
+      {
+        "url": "https://example.org/images/hello.jpg",
+        "alt": "A wave"
+      }
+    ],
+    "tags": [
+      {
+        "name": "intro",
+        "url": "https://example.org/tags/intro"
+      }
+    ],
+    "published": "2026-10-01T10:00:00Z",
+    "in_reply_to": null
+  }
+]

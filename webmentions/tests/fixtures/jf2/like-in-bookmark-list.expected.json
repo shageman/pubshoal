@@ -1,0 +1,20 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "kit",
+    "url": "https://bookmarks.example/~kit",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000006"
+  },
+  "url": "https://bookmarks.example/blog/bookmarks.html",
+  "published": "2040-01-15T09:00:00+01:00",
+  "published_ts": 2210227200,
+  "wm-received": "2040-01-15T09:00:00Z",
+  "wm-id": 3100006,
+  "wm-source": "https://bookmarks.example/blog/bookmarks.html",
+  "wm-target": "https://garden.example/posts/winter-garden/",
+  "wm-protocol": "webmention",
+  "wm-property": "like-of",
+  "wm-private": false,
+  "like-of": "https://garden.example/posts/winter-garden/"
+}

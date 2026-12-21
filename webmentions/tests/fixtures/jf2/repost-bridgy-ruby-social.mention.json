@@ -1,0 +1,8 @@
+{
+  "id": 3000004,
+  "source": "https://ap.bridge.example/convert/web/https://ruby.example/users/jo/statuses/114600000000000003/activity",
+  "target": "https://garden.example/posts/seed-exchange",
+  "received": "2040-01-08T09:00:00Z",
+  "updated": "2040-01-08T09:00:00Z",
+  "avatar": null
+}

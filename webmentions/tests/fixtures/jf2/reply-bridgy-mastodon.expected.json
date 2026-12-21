@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "dev_kai",
+    "url": "https://mastodon.example/@dev_kai",
+    "photo": null
+  },
+  "url": "https://mastodon.example/@dev_kai/117300000000000004",
+  "published": "2040-01-07T09:00:00+00:00",
+  "published_ts": 2209539600,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000003,
+  "wm-source": "https://ap.bridge.example/convert/web/https://mastodon.example/ap/users/116700000000000004/statuses/117300000000000004",
+  "wm-target": "https://garden.example/posts/rain-gauge/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<p>@garden.example@web.bridge.example How high did you place the rain gauge above the planter?</p>\n  <a class=\"u-mention\" aria-hidden=\"true\" href=\"https://garden.example/ap/users/garden.example\"></a>",
+    "text": "@garden.example@web.bridge.example How high did you place the rain gauge above the planter?"
+  },
+  "in-reply-to": "https://garden.example/posts/rain-gauge/",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

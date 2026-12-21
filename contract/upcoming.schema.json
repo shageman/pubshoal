@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "upcoming.schema.json",
+  "title": "upcoming.json",
+  "description": "Scheduled, not yet published posts, optional, soonest first. For previews only: never federated.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "slug",
+      "title",
+      "scheduled",
+      "preview_url",
+      "url"
+    ],
+    "properties": {
+      "slug": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "scheduled": {
+        "type": "string",
+        "format": "date-time",
+        "description": "UTC ISO 8601 time the post goes live."
+      },
+      "preview_url": {
+        "type": "string",
+        "format": "uri",
+        "description": "Absolute URL of the unlisted preview page."
+      },
+      "url": {
+        "type": "string",
+        "format": "uri",
+        "description": "Absolute URL the post will have once published."
+      },
+      "in_reply_to": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "uri",
+        "description": "Optional. URL of the post this one replies to; the Posts tab marks replies with an icon."
+      }
+    }
+  }
+}

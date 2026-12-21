@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Orbit Labs",
+    "url": "https://social.example/profile/orbitlabs.example",
+    "photo": null
+  },
+  "url": "https://social.example/profile/did:plc:exampledidforafixture22a/post/3mexamplerep2",
+  "published": "2040-01-03T09:00:00+00:00",
+  "published_ts": 2209194000,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000002,
+  "wm-source": "https://at.bridge.example/convert/web/at://did:plc:example/app.bsky.feed.post/1",
+  "wm-target": "https://garden.example/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<a href=\"https://garden.example/\">@garden.example</a> posted a sketch of the new greenhouse shelves.",
+    "text": "@garden.example posted a sketch of the new greenhouse shelves."
+  },
+  "in-reply-to": "https://garden.example/",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

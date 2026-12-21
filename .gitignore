@@ -1,0 +1,20 @@
+node_modules
+.vitest/
+/target
+
+# Local environment secrets. Example files can be committed.
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local SQLite databases and their sidecars.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# The VAPID key the webmentions README has you generate; it never belongs here.
+private.pem

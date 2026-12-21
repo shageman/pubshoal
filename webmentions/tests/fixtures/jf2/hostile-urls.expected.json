@@ -1,0 +1,24 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Eve",
+    "url": null,
+    "photo": null
+  },
+  "url": "https://x.example/hostile-urls",
+  "published": "2040-01-07T09:00:00+00:00",
+  "published_ts": 2209539600,
+  "wm-received": "2040-01-08T09:00:00Z",
+  "wm-id": 3000100,
+  "wm-source": "https://x.example/hostile-urls",
+  "wm-target": "https://garden.example/posts/p/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<p>Hi <a href=\"javascript:alert(4)\">there</a></p>",
+    "text": "Hi there"
+  },
+  "in-reply-to": "https://garden.example/posts/p/",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

@@ -1,0 +1,13 @@
+{
+  "generatedAt": "2026-12-01T10:00:00.000Z",
+  "counts": { "total": 3, "replies": 1, "likes": 2, "reposts": 0, "mentions": 0 },
+  "latest": "2026-12-01T09:05:00Z",
+  "entries": [
+    { "id": 1, "author": "Rae", "action": "replied on", "received": "2026-12-01T09:05:00Z", "post": "Post A" },
+    { "id": 2, "author": "Lou", "action": "liked", "received": "2026-12-01T09:04:00Z", "post": "Post A" }
+  ],
+  "latestComment": "2026-12-01T09:05:00Z",
+  "comments": [
+    { "id": 1, "author": "Rae", "received": "2026-12-01T09:05:00Z", "post": "Post A", "url": "https://x.example/r1" }
+  ]
+}

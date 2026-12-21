@@ -1,0 +1,158 @@
+/* The private app. Self-contained: the service serves it with a Content-Security-Policy that allows
+   no inline styles and no other origin's stylesheet. Colors are light/dark pairs that follow the OS. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #101214);
+  --text: light-dark(#000, rgba(255,255,255,0.86));
+  --muted: #888;
+  --link: light-dark(#46c, #8fb4ff);
+  --link-hover: light-dark(#2755de, #8fb4ff);
+  --accent: #2755de;
+  --border: light-dark(#e3e3e3, rgba(255,255,255,0.1));
+  --surface: light-dark(#fff, #1b1f24);
+  --field-border: light-dark(#bbb, rgba(255,255,255,0.2));
+  --button-bg: light-dark(#555, #2f343b);
+  --button-hover-bg: light-dark(#444, #2f343b);
+  --code-bg: light-dark(#f4f4f2, #1b1f24);
+  --code-text: light-dark(#2b2b2b, rgba(255,255,255,0.8));
+}
+html, body { margin: 0; overflow-x: clip; }
+body {
+  background-color: var(--bg); color: var(--text); font-family: Georgia, serif; line-height: 1.7; font-size: 15px;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+@media (min-width: 500px) { body { line-height: 1.8; font-size: 17px; } }
+.container { width: 95%; margin-left: auto; margin-right: auto; padding-bottom: 3em; }
+@media (min-width: 500px) { .container { width: 90%; max-width: 640px; } }
+.container p, .container ul, .container ol { margin-top: .75em; margin-bottom: .75em; }
+ul, ol { padding-left: 1em; }
+h1, h2, h3, h4 { line-height: 1.2; }
+h2, h3, h4 { padding-top: 1em; }
+h1 { font-size: 1.6em; line-height: 1.25; margin: 0; }
+h2 { font-size: 1.35em; }
+a { text-decoration: none; text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; }
+a:link, a:visited { color: var(--link); }
+a:hover, a:focus { color: var(--link-hover); }
+a:hover, a:focus { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: .3em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.container h1 a:link, .container h1 a:visited, .container h2 a:link, .container h2 a:visited { color: var(--text); }
+blockquote { margin-left: 0; padding: .01em 1.5em; border-left: .8em solid var(--border); }
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace; }
+:not(pre) > code { padding: .1em .3em; border-radius: 3px; background: var(--code-bg); font-size: .85em; }
+pre { overflow-x: auto; margin: 1.25em 0; padding: .9em 1em; border-radius: 6px; background: var(--code-bg); color: var(--code-text); font-size: .8em; line-height: 1.55; tab-size: 2; }
+input {
+  box-sizing: border-box; width: 100%; background-color: var(--surface); color: inherit; border: solid 1px var(--field-border);
+  border-radius: 6px; padding: .5em .7em; font-size: 1.1rem; font-family: Georgia, serif;
+}
+.btn {
+  cursor: pointer; font-size: 1em; font-family: Georgia, serif; background-color: var(--button-bg); color: #fff !important;
+  border-style: none; border-radius: 6px; padding: .6em 1.1em; transition: background-color 120ms ease, transform 120ms ease;
+}
+.btn:hover { background-color: var(--button-hover-bg); }
+.btn:active { transform: translateY(1px); }
+.sign-out { margin: 2.5rem 0 1rem; text-align: center; }
+.meta { color: var(--muted); font-size: .8em; line-height: 1.4; }
+.avatar { display: inline-block; overflow: hidden; border-radius: 50%; object-fit: cover; vertical-align: middle; }
+/* Things already read, in a list of new ones */
+.seen { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+/* The tabs, entries and follows */
+/* Sticky, so the tabs stay reachable however far down a tab is scrolled. */
+/* One segment per tab, all the same width and height across the full width: the name, and below it
+   the count (an empty line when there is none). Neighbours share one border line. The open tab is
+   filled with the link colour. */
+nav.tabs {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0 0 1rem; padding: .5rem 0;
+  position: sticky; top: 0; z-index: 10; background-color: var(--bg);
+}
+nav.tabs a {
+  display: flex; flex-direction: column; align-items: center; min-width: 0; overflow: hidden; padding: .3rem .25rem;
+  border: 1px solid rgba(128, 128, 128, .5); color: var(--text); text-decoration: none; line-height: 1.2;
+}
+nav.tabs a + a { margin-left: -1px; }
+nav.tabs a:first-child { border-radius: .4rem 0 0 .4rem; }
+nav.tabs a:last-child { border-radius: 0 .4rem .4rem 0; }
+nav.tabs a:hover { color: var(--link); }
+nav.tabs a[aria-current="page"], nav.tabs a[aria-current="page"]:hover {
+  position: relative; background-color: var(--link); border-color: var(--link); color: var(--bg); font-weight: 700;
+}
+/* pwa.js squeezes a name that does not fit; without it, the name is clipped at the box. */
+nav.tabs .label { white-space: nowrap; transform-origin: center; }
+nav.tabs .count { min-height: 1.2em; font-size: .8em; font-variant-numeric: tabular-nums; opacity: .8; }
+/* Opening the app on #tab scrolls to that section; keep its heading clear of the sticky tabs. */
+section[data-panel] { scroll-margin-top: 5rem; }
+/* Without JavaScript every tab is shown, one after another. */
+html.js section[data-panel]:not(.active) { display: none; }
+/* The Social tab's toolbar sticks right below the tabs (pwa.js measures them): the Starred filter
+   on the left, Mark read on the right once there is something unread. Empty, it takes no room. */
+.tl-toolbar {
+  position: sticky; top: var(--tabs-height, 4.5rem); z-index: 9; display: flex; align-items: center; gap: .75rem;
+  margin: -.5rem 0 .5rem; padding: .25rem 0 .5rem; background-color: var(--bg);
+}
+.tl-toolbar:not(:has(> :not([hidden]))) { display: none; }
+.tl-toolbar #tl-mark-read { margin-left: auto; }
+.tl-filter { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; cursor: pointer; }
+/* The site styles every input as a full-width text field. */
+.tl-filter input { width: auto; margin: 0; padding: 0; accent-color: var(--link); }
+/* Starred only: every other entry, the groups left empty and the week links go. */
+#timeline.starred-only .timeline-entry:not(.starred),
+#timeline.starred-only #tl-unread-older,
+#timeline.starred-only .tl-weeks,
+#timeline.starred-only .tl-group:not(:has(.timeline-entry.starred)) { display: none; }
+/* Starred posts are kept to be read again, so they show at full strength rather than faded as read. */
+#timeline.starred-only .timeline-entry.seen { opacity: 1; }
+.tl-no-starred { display: none; }
+#timeline.starred-only:not(:has(.timeline-entry.starred)) .tl-no-starred { display: block; }
+.timeline-entry { margin: 0 0 1.5rem; }
+.timeline-entry button.star {
+  padding: 0 .2rem; border: 0; background: none; color: inherit; font: inherit; font-size: 1.15em; line-height: 1;
+  vertical-align: -.05em; cursor: pointer; opacity: .6;
+}
+.timeline-entry button.star[aria-pressed="true"] { color: var(--link); opacity: 1; }
+.timeline-entry .network { font-size: .8em; opacity: .7; }
+.timeline-entry .images img { max-width: 100%; height: auto; display: block; margin: .5rem 0; }
+.timeline-entry details.cw > summary { cursor: pointer; font-style: italic; }
+ul.weeks { list-style: none; padding: 0; }
+table.following { width: 100%; border-collapse: collapse; }
+table.following td, table.following th { text-align: left; padding: .25rem .5rem .25rem 0; vertical-align: top; }
+table.following tr.attention td { font-weight: 600; }
+/* Handles, URLs and errors are long single words; let them wrap instead of widening the page. */
+table.following td { overflow-wrap: anywhere; }
+table.following td[data-label="Since"], table.following td[data-label="Followed"], table.following td[data-label="Unfollowed"] { white-space: nowrap; }
+/* Phones: each row becomes a block, the handle first and the other columns labelled below it. */
+@media (max-width: 640px) {
+  table.following thead { display: none; }
+  table.following, table.following tbody, table.following tr, table.following td { display: block; }
+  table.following tr { padding: .5rem 0; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+  table.following td { padding: 0; }
+  table.following td:empty { display: none; }
+  table.following td[data-label] { font-size: .9em; }
+  table.following td[data-label]::before { content: attr(data-label) ": "; opacity: .7; }
+}
+
+ol.posts { list-style: none; padding: 0; }
+/* Title and sparkline on top, date and numbers below; sparkline and numbers keep to the right
+   edge so they read as columns down the list. A long title wraps beside the sparkline. */
+ol.posts li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .75rem; row-gap: .15rem; align-items: start;
+  padding: .5rem 0; border-bottom: 1px solid rgba(128, 128, 128, .3);
+}
+ol.posts .post-title { overflow-wrap: anywhere; }
+ol.posts .reply-icon .icon { display: inline-block; vertical-align: -.125em; margin-right: .3em; }
+ol.posts .sparkline { margin-top: .2em; }
+ol.posts .meta {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem;
+  font-size: .85em; opacity: .7;
+}
+ol.posts .btn { font-size: .85em; }
+ol.posts .stats { display: inline-flex; gap: .5rem; margin-left: auto; font-variant-numeric: tabular-nums; }
+ol.posts .stat { display: inline-flex; align-items: center; justify-content: flex-end; gap: .2em; min-width: 2.75em; white-space: nowrap; }
+ol.posts .stat .icon { display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The site's `.container p > img` (full width) is more specific than `.avatar`. */
+.timeline-entry .avatar { width: 24px; height: 24px; padding: 0; border-radius: 50%; }
+.timeline-entry .handle { opacity: .7; }

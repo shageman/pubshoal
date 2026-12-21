@@ -1,0 +1,22 @@
+# On pushes to main, type-check and test both services and build both images
+# using the base images pinned in their Dockerfiles
+# (`.gitea/update --check`, the same checks the update job runs).
+#
+# Repo variable CI_DOCKER_IMAGE: a runner image with git, node and the docker
+# CLI; the job talks to the runner's Docker over its socket.
+name: ci
+on:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: docker
+    timeout-minutes: 45
+    container:
+      image: ${{ vars.CI_DOCKER_IMAGE }}
+      volumes:
+        - /var/run/docker.sock:/var/run/docker.sock
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check
+        run: .gitea/update --check

@@ -1,0 +1,25 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "AI",
+    "url": "https://channel.example/@ai",
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000005"
+  },
+  "url": "https://ap.bridge.example/convert/web/https://channel.example/users/ai/statuses/117300000000000026/activity",
+  "published": "2040-01-09T09:00:00+00:00",
+  "published_ts": 2209712400,
+  "wm-received": "2040-01-09T09:00:00Z",
+  "wm-id": 3100014,
+  "wm-source": "https://ap.bridge.example/convert/web/https://channel.example/users/ai/statuses/117300000000000026/activity",
+  "wm-target": "https://garden.example/posts/greenhouse-log/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "Shared <a href=\"https://garden.example/posts/greenhouse-log\">Greenhouse log</a> by <span class=\"h-card\"><data class=\"p-uid\" value=\"garden.example\"></data><a class=\"p-name u-url\" href=\"https://garden.example\">Mira Chen</a><a class=\"u-url\" href=\"https://code.example/mira/\"></a><a class=\"u-url\" href=\"https://profiles.example/mira\"></a></span><div class=\"hidden\"><div class=\"p-summary\"><p>Our greenhouse log uses <code>litres</code> for water.</p><p>Readings go in at sunrise.</p></div></div><p>Our greenhouse log uses <code>litres</code> for water.</p><p>Readings go in at sunrise.</p><h2>Example</h2><pre><code>tray=a\nwater=2\n</code></pre><p>Check the <a href=\"https://garden.example/posts/rain-gauge\">rain gauge</a> before filling the tank.</p><div class=\"hidden\">\n    #greenhouse\n    #ai\n    #water\n    #readings\n  </div><a class=\"tag\" href=\"https://guides.example/logbook/\">Logbook</a><a class=\"tag\" href=\"https://garden.example/posts/rain-gauge\">Rain gauge</a>",
+    "text": "Shared Greenhouse log by Mira Chen Our greenhouse log uses litres for water. Readings go in at sunrise. Our greenhouse log uses litres for water. Readings go in at sunrise. Example tray=a water=2 Check the rain gauge before filling the tank. #greenhouse #ai #water #readings Logbook Rain gauge"
+  },
+  "summary": "Our greenhouse log uses litres for water.\nReadings go in at sunrise.",
+  "repost-of": "https://garden.example/posts/greenhouse-log/",
+  "wm-property": "repost-of",
+  "wm-private": false
+}

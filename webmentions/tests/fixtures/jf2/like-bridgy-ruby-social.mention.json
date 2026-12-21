@@ -1,0 +1,8 @@
+{
+  "id": 3100004,
+  "source": "https://ap.bridge.example/convert/web/https://ruby.example/users/sam%23likes/1000002",
+  "target": "https://garden.example/posts/greenhouse-log/",
+  "received": "2040-01-09T09:00:00Z",
+  "updated": "2040-01-09T09:00:00Z",
+  "avatar": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000007"
+}

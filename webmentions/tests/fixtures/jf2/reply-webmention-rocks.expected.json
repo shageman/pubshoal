@@ -1,0 +1,25 @@
+{
+  "type": "entry",
+  "author": {
+    "type": "card",
+    "name": "Receiver Example",
+    "url": null,
+    "photo": "https://webmentions.garden.example/avatars/0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  "url": "https://receiver.example/receive/1",
+  "published": "2040-01-08T09:00:00-07:00",
+  "published_ts": 2209651200,
+  "wm-received": "2040-01-09T09:00:00Z",
+  "wm-id": 3100012,
+  "wm-source": "https://receiver.example/receive/1/sample-receipt",
+  "wm-target": "https://garden.example/posts/field-notes/",
+  "wm-protocol": "webmention",
+  "content": {
+    "html": "<p>The cold frame worked through its first frost. I followed the <a href=\"https://guides.example/ventilation\">ventilation guide</a>.</p>\n        <p>On sunny days I leave the lid open by <code>5 cm</code>.</p>",
+    "text": "The cold frame worked through its first frost. I followed the ventilation guide.\n        On sunny days I leave the lid open by 5 cm."
+  },
+  "name": "Receiver Example #1",
+  "in-reply-to": "https://garden.example/posts/field-notes/",
+  "wm-property": "in-reply-to",
+  "wm-private": false
+}

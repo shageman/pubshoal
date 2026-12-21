@@ -1,0 +1,8 @@
+{
+  "id": 3000003,
+  "source": "https://ap.bridge.example/convert/web/https://mastodon.example/ap/users/116700000000000004/statuses/117300000000000004",
+  "target": "https://garden.example/posts/rain-gauge/",
+  "received": "2040-01-08T09:00:00Z",
+  "updated": "2040-01-08T09:00:00Z",
+  "avatar": null
+}

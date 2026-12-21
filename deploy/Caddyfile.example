@@ -1,0 +1,60 @@
+# An example Caddy setup for example.org, matching compose.example.yml. The
+# site itself is served from /srv/example.org/public here; any web server or
+# app works, as long as these routes reach the services.
+
+example.org {
+    # The site's JSON files are for the services only.
+    handle /federation/* {
+        respond 404
+    }
+    # The fediverse account: discovery, the actor and its collections, and
+    # the private app.
+    @activitypub path /.well-known/webfinger /.well-known/host-meta /.well-known/nodeinfo /nodeinfo/* /ap/* /app /app/*
+    handle @activitypub {
+        reverse_proxy 127.0.0.1:8090
+    }
+    # A post's URL (POST_PATH) answers servers that ask for ActivityPub ...
+    @ap_object {
+        path /posts/*
+        header_regexp Accept application/(activity|ld)\+json
+    }
+    handle @ap_object {
+        reverse_proxy 127.0.0.1:8090
+    }
+    # ... and browsers with the page.
+    handle {
+        header /posts/* Vary Accept
+        root * /srv/example.org/public
+        file_server
+    }
+}
+
+webmentions.example.org {
+    # The service limits POST /webmention for all senders together (429/503
+    # with Retry-After). To also limit each client address, which stock Caddy
+    # cannot do, build Caddy with the caddy-ratelimit plugin and add, inside
+    # this block (with `order rate_limit before basicauth` in the global
+    # options):
+    #
+    #     @submit {
+    #         method POST
+    #         path /webmention
+    #     }
+    #     rate_limit @submit {
+    #         zone webmention {
+    #             key    {client_ip}
+    #             events 30
+    #             window 1m
+    #         }
+    #     }
+    #
+    # {client_ip} is the real sender only if Caddy faces the internet
+    # directly, or if the hop in front of it (a CDN, a load balancer) is
+    # listed in the global `servers { trusted_proxies static <ranges> }`
+    # option. Trust nothing else, or any sender can claim any address.
+    reverse_proxy 127.0.0.1:8080
+}
+
+pds.example.org {
+    reverse_proxy 127.0.0.1:2583
+}
